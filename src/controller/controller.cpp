@@ -135,6 +135,8 @@ Controller::Controller()
     _display_mutex = xSemaphoreCreateBinary();  xSemaphoreGive(_display_mutex);
 
     Logger.Info("....Create various tasks");
+    Logger.DropWhenFull();
+        // from here on logging must not hold up the input task, which manages the relays
     xTaskCreatePinnedToCore(display_runner, "displayRunner", 8192, this, 1, &_display_runner, 0);
     xTaskCreatePinnedToCore(input_runner, "inputRunner", 4096, this, configMAX_PRIORITIES-1, &_input_runner, 0);
     xTaskCreatePinnedToCore(rpm_runner, "rpmRunner", 2048, this, configMAX_PRIORITIES-1, &_rpm_runner, 0);
