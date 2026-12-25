@@ -8,3 +8,6 @@ The controller extends the OOB Motor controller with the following:
 - Replacement of stock controls with new controls
 - Addition of a large TFT display for RPM readout and status information. 
 
+## Tests
+
+The firmware can be tested on a PC, without an ESP32 or a lathe. See [test/README.md](test/README.md). The tests also run for every pull request.

@@ -1,0 +1,22 @@
+{
+  "version": 6,
+  "configurePresets": [
+    { "name": "test", "binaryDir": "${sourceDir}/build", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } }
+  ],
+  "buildPresets": [
+    { "name": "test", "configurePreset": "test", "configuration": "Release", "jobs": 4 }
+  ],
+  "testPresets": [
+    { "name": "test", "configurePreset": "test", "configuration": "Release", "execution": { "jobs": 4 }, "output": { "outputOnFailure": true } }
+  ],
+  "workflowPresets": [
+    {
+      "name": "test",
+      "steps": [
+        { "type": "configure", "name": "test" },
+        { "type": "build", "name": "test" },
+        { "type": "test", "name": "test" }
+      ]
+    }
+  ]
+}

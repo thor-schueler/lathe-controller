@@ -1,0 +1,62 @@
+# Runs the tests and compiles the firmware for every pull request, and for master.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run the tests
+        working-directory: test
+        run: cmake --workflow --preset test
+
+  firmware:
+    name: Firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ESP32_CORE: 3.3.8
+      # The same settings as in .vscode/arduino.json
+      BOARD: esp32:esp32:esp32:JTAGAdapter=default,PSRAM=enabled,PartitionScheme=custom,CPUFreq=240,FlashMode=qio,FlashFreq=80,FlashSize=4M,UploadSpeed=921600,LoopCore=1,EventsCore=1,DebugLevel=none,EraseFlash=none,ZigbeeMode=default
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: lathe-controller    # the folder must have the same name as the .ino file
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.1
+      - name: Cache the ESP32 core
+        uses: actions/cache@v6
+        with:
+          path: ~/.arduino15
+          key: esp32-core-${{ env.ESP32_CORE }}
+      - name: Install the ESP32 core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@$ESP32_CORE"
+      - name: Compile       # the maximum size is the one of the app partition in partitions.csv
+        run: >
+          arduino-cli compile --fqbn "$BOARD"
+          --build-property "compiler.cpp.extra_flags=-DARDUINO_LOOP_STACK_SIZE=16384 -MMD -c"
+          --build-property upload.maximum_size=2097152
+          lathe-controller
