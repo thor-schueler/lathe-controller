@@ -53,6 +53,11 @@ void Controller_Display::update_background()
 {
     draw_background(lcars, lcars_size);
     fill_rect(70, rpm_y, rpm_x, digit_h+5, 0x0);
+
+    // the RPM digits and speed bars are gone now, so make sure they are drawn again
+    memset(_current_digits, -1, sizeof(_current_digits));
+    memset(_current_scale, 0, sizeof(_current_scale));
+    _current_rpm = -1;
 }
 
 /**
@@ -161,7 +166,6 @@ void Controller_Display::write_rpm(unsigned int rpm)
   }
 
   // Extract digits into a buffer (max 4 digits)
-  static int8_t current_digits[4] = { -1, -1, -1, -1 }; 
   int8_t digit[4] = { -1, -1, -1, -1};
   uint8_t count = 0;
   do 
@@ -174,7 +178,7 @@ void Controller_Display::write_rpm(unsigned int rpm)
   int16_t x = rpm_x;
   for(int i=0; i<4; i++)
   {
-    if(digit[i] == current_digits[i])
+    if(digit[i] == _current_digits[i])
     {
         // digit has not changed, so nothing except adjust x coordinate
         uint8_t w = digit_width[digit[i] == -1 ? 0 : digit[i]];
@@ -182,7 +186,7 @@ void Controller_Display::write_rpm(unsigned int rpm)
     }
     else
     {
-      current_digits[i] = digit[i];
+      _current_digits[i] = digit[i];
       if(digit[i] == -1)
       {
         // digit is now blank, so clear it
@@ -208,28 +212,26 @@ void Controller_Display::write_rpm(unsigned int rpm)
  */
 void Controller_Display::update_scale(unsigned int rpm)
 {
-    static unsigned int current_rpm = -1;
-    static uint16_t current_scale[6] = {0,0,0,0,0,0};
     uint16_t scale[6] = {0,0,0,0,0,0};
-    if(current_rpm != rpm)
+    if(_current_rpm != rpm)
     {
       // need to update sales... 
-      current_rpm = rpm;
+      _current_rpm = rpm;
 
       // calculate what bars are set, unset or factional
-      if(current_rpm <= 0) memset(scale, 0x0, sizeof(scale)); 
+      if(_current_rpm <= 0) memset(scale, 0x0, sizeof(scale)); 
           // mark all scales to be unset
-      else if (current_rpm > 0 && current_rpm < speeds[5])
+      else if (_current_rpm > 0 && _current_rpm < speeds[5])
       {
         for(int i=0; i<6; i++)
         {
-          if(current_rpm >= speeds[i]) scale[i] = 0xffff;
+          if(_current_rpm >= speeds[i]) scale[i] = 0xffff;
             // speed exceeds the cutoff for this bar, so we set the entire bar
-          else if (current_rpm > (i==0 ? 0 : speeds[i-1]) && current_rpm < speeds[i])
+          else if (_current_rpm > (i==0 ? 0 : speeds[i-1]) && _current_rpm < speeds[i])
           {
             // speed is inside this bar, so calculate a fractional on and off bar. We calculate the 
             // number of pixels to which we draw the on bar
-            float p = (float)(current_rpm - (i==0 ? 0 : speeds[i-1])) / (float)(speeds[i]-(i==0 ? 0 : speeds[i-1]));
+            float p = (float)(_current_rpm - (i==0 ? 0 : speeds[i-1])) / (float)(speeds[i]-(i==0 ? 0 : speeds[i-1]));
             scale[i] =  static_cast<uint_fast16_t>(p * scales_width[i]);
           }
           else scale[i] = 0x00;
@@ -242,10 +244,10 @@ void Controller_Display::update_scale(unsigned int rpm)
       // draw the bars
       for(int i=0; i<6; i++)
       {
-        if(scale[i] == current_scale[i]) continue;
+        if(scale[i] == _current_scale[i]) continue;
           // bar is already in desired state, do nothing
         
-        current_scale[i] = scale [i];
+        _current_scale[i] = scale [i];
         if(scale[i] == 0x0) draw_image(scales_o[i], scales_size[i], scales_x[i], scales_y, scales_width[i], scales_h);
           // bar is set to off, so we draw the yellow off bar.
         else if(scale[i] == 0xffff) draw_image(scales_g[i], scales_size[i], scales_x[i], scales_y, scales_width[i], scales_h);

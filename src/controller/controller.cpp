@@ -497,12 +497,17 @@ void Controller::rpm_runner(void* args)
 void Controller::calculate_rpm() 
 {
     uint64_t now = 0;
-    uint64_t validTimes[MAX_RPM_PULSES];
-    uint64_t sum = 0;
-    float avgDelta = 0.0;
-    float rawRPM = 0.0;
-    int validCount = 0;
-    int count = (this->_pulse_count < MAX_RPM_PULSES) ? this->_pulse_count : MAX_RPM_PULSES;
+    uint64_t times[MAX_RPM_PULSES];
+
+    // Take a consistent copy of the pulse history, as it is updated by an interrupt on the other core
+    portENTER_CRITICAL(&_hall_mux);
+    const int count = this->_pulse_count;
+    for (int i = 0; i < count; i++) times[i] = this->_pulse_times[i];
+    portEXIT_CRITICAL(&_hall_mux);
+    timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &now);
+        // read the time after the copy, so it is never older than the newest pulse. This also needs to be outside
+        // of the critical section, as the timer driver holds its own lock when it calls read_hall_sensor. 
+
     if (count < 2)
     { 
         // we need at least two pulses to calculate RPMs. 
@@ -510,27 +515,34 @@ void Controller::calculate_rpm()
         return;
     }    
 
-    // Filter out timestamps older than MAX_RPM_AGE_US
-    timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &now);
-    for (int i = 0; i < count; i++) 
+    // Calculate average time between pulses, going back no more than MAX_RPM_AGE_US from the newest pulse
+    const uint64_t newest = times[count - 1];
+    int first = count - 1;
+    while (first > 0 && newest - times[first - 1] <= MAX_RPM_AGE_US) first--;
+    const int intervals = count - 1 - first;
+    const float avgDelta = intervals > 0 ? (newest - times[first]) / float(intervals) : 0.0;
+
+    // The spindle has stopped if the next pulse is long overdue. How long that is depends on the current speed. This 
+    // way slow speeds are measured correctly, and the display still returns to 0 quickly.  
+    const float lastDelta = newest - times[count - 2];
+    float timeout = 2.0 * (lastDelta > avgDelta ? lastDelta : avgDelta);
+    if (timeout < MIN_RPM_STOP_US) timeout = MIN_RPM_STOP_US;
+    if (timeout > MAX_RPM_AGE_US) timeout = MAX_RPM_AGE_US;
+    if (now - newest > timeout)
     {
-        if (now - this->_pulse_times[i] <= MAX_RPM_AGE_US) 
-        {
-            validTimes[validCount++] = this->_pulse_times[i];
-        }
-    }
-    if (validCount < 2) 
-    {
-        // we need at least two pulses to calculate RPMs.
+        // forget the history, so the pause does not count towards the speed when the spindle starts again. 
+        portENTER_CRITICAL(&_hall_mux);
+        if (this->_pulse_count > 0 && this->_pulse_times[this->_pulse_count - 1] == newest) this->_pulse_count = 0;
+        portEXIT_CRITICAL(&_hall_mux);
         this->_rpm = 0;
         return;
     }
-
-    // Calculate average delta
-    for (int i = 1; i < validCount; i++) sum += validTimes[i] - validTimes[i-1];
-
-    avgDelta = sum / float(validCount - 1);
-    rawRPM = 60000000.0 / avgDelta;
+    if (intervals < 1)
+    {
+        this->_rpm = 0;
+        return;
+    }
+    const float rawRPM = 60000000.0 / avgDelta;
 
     // Jitter suppression
     if (RPM_SMOOTHING_ALPHA > 0.0 && RPM_SMOOTHING_ALPHA < 1.0 && abs((int)rawRPM - (int)this->_rpm) > MIN_RPM_DELTA)

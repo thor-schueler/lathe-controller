@@ -62,7 +62,9 @@ extern "C" {
 
 
 #define MAX_RPM_PULSES 12       // History depth for RPM measurement, should be between 8 and 12
-#define MAX_RPM_AGE_US 1000000  // Max age of pulse timestamps to consider in us, 6-10sec
+#define MAX_RPM_AGE_US 3000000  // Max time between pulses and max history to consider in us. Determines the lowest 
+                                // speed that can be measured (3sec = 20rpm)
+#define MIN_RPM_STOP_US 250000  // Min time without a pulse in us before the spindle is considered stopped
 #define RPM_SMOOTHING_ALPHA 1.0 // Smoothing factor for RPM curve, should be between 0 and 1, closer to 0 will
                                 // give smoother RPM evolution, closer to 1 will be more responsive but
                                 // also more jittery 
