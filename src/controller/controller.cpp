@@ -26,6 +26,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <FunctionalInterrupt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_task_wdt.h>
 #include "controller.h"
 #include "../logging/SerialLogger.h"
 #include <portmacro.h>
@@ -43,6 +44,7 @@ static Controller *_instance = nullptr;
  */
 Controller::Controller()
 {
+    init_outputs();
     Logger.Info(F("Startup"));
     Logger.Info(F("....Initialize Display"));
     _display = new Controller_Display();
@@ -61,25 +63,6 @@ Controller::Controller()
     pinMode(I_CONTROLBOARD_DETECT, INPUT_PULLDOWN);
     pinMode(I_SPINDLE_PULSE, INPUT_PULLUP);
 
-
-    pinMode(O_SPINDLE_DIRECTION_SWITCH_A, OUTPUT);
-    pinMode(O_SPINDLE_DIRECTION_SWITCH_B, OUTPUT);
-    pinMode(O_SPINDLE_OFF, OUTPUT);
-    pinMode(O_ENGINE_DISCHARGE, OUTPUT);
-
-    Logger.Info(F("....Attach event receivers for GPIO"));
-    attachInterrupt(digitalPinToInterrupt(I_MAIN_POWER), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_EMS), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_FOR_F), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_FOR_B), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_LIGHT), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_LUBE), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_BACKLIGHT), std::bind(&Controller::handle_input, this), CHANGE);
-    attachInterrupt(digitalPinToInterrupt(I_ENERGIZE), std::bind(&Controller::handle_energize, this), FALLING);    
-    attachInterrupt(digitalPinToInterrupt(I_CONTROLBOARD_DETECT), std::bind(&Controller::handle_input, this), RISING);
-        // we only process rising (the signal is inverted) here as an interrupt as the control board might shut off 
-        // due to overload and we need to be informed of that. All falling is initiated by us, so 
-        // we do not need an interrupt for that. 
 
     Logger.Info("....Initializing counter timer");    
     timer_config_t cnt_config = 
@@ -118,42 +101,28 @@ Controller::Controller()
         attachInterrupt(digitalPinToInterrupt(I_SPINDLE_PULSE), std::bind(&Controller::handle_spindle_pulse, this), FALLING);
     }
     
-    Logger.Info("....Initializing Relays");
-    digitalWrite(O_ENGINE_DISCHARGE, LOW); 
-    digitalWrite(O_SPINDLE_OFF, LOW);
-    digitalWrite(O_SPINDLE_DIRECTION_SWITCH_A, LOW);
-    digitalWrite(O_SPINDLE_DIRECTION_SWITCH_B, LOW);
-
     Logger.Info("....Initializing Input Values");  
-    _main_power = digitalRead(I_MAIN_POWER);
-    _has_emergency = digitalRead(I_EMS);
-    _toggle_energize = !digitalRead(I_ENERGIZE);
-    _for_f = digitalRead(I_FOR_F);
-    _for_b = digitalRead(I_FOR_B);
-    _light = digitalRead(I_LIGHT);
-    _backlight = digitalRead(I_BACKLIGHT);
-    _lube = digitalRead(I_LUBE);
-    _is_energized = !digitalRead(I_CONTROLBOARD_DETECT);
-    if(_for_f)
-    {
-        this->_direction_a.desired = false;
-        this->_direction_b.desired = false;
-        this->_common.desired = true;
-    }
-    else if(_for_b)
-    {
-        this->_direction_a.desired = true;
-        this->_direction_b.desired = true;
-        this->_common.desired = true;
-    }
-    else
-    {
-        this->_direction_a.desired = false;
-        this->_direction_b.desired = false;
-        this->_common.desired = false;        
-    }
+    _in_main_power.reset(digitalRead(I_MAIN_POWER));
+    _in_ems.reset(digitalRead(I_EMS));
+    _in_for_f.reset(digitalRead(I_FOR_F));
+    _in_for_b.reset(digitalRead(I_FOR_B));
+    _in_light.reset(digitalRead(I_LIGHT));
+    _in_backlight.reset(digitalRead(I_BACKLIGHT));
+    _in_lube.reset(digitalRead(I_LUBE));
+    _in_detect.reset(digitalRead(I_CONTROLBOARD_DETECT));
+    _in_energize.reset(digitalRead(I_ENERGIZE));
+        // if the button is held during startup, this makes sure it is only acted upon after it was released
+
+    _main_power = _in_main_power.level();
+    _has_emergency = _in_ems.level();
+    _for_f = _in_for_f.level();
+    _for_b = !_for_f && _in_for_b.level();
+    _light = _in_light.level();
+    _backlight = _in_backlight.level();
+    _lube = _in_lube.level();
+    _is_energized = !_in_detect.level();
+    _hot_since = _cold_since = _ems_since = xTaskGetTickCount();
     Logger.Info_f(F("         Main Power: %s"), _main_power ? "Off" : "On");
-    Logger.Info_f(F("         Energize Toggled: %s"), _toggle_energize ? "Yes" : "No");
     Logger.Info_f(F("         Emergency Shutdown: %s"), _has_emergency ? "On" : "Off");
     Logger.Info_f(F("         Forward Selector: %s"), _for_f ? "On" : "Off");      
     Logger.Info_f(F("         Backward Selector: %s"), _for_b ? "On" : "Off");    
@@ -167,7 +136,7 @@ Controller::Controller()
 
     Logger.Info("....Create various tasks");
     xTaskCreatePinnedToCore(display_runner, "displayRunner", 8192, this, 1, &_display_runner, 0);
-    xTaskCreatePinnedToCore(input_runner, "inputRunner", 2048, this, configMAX_PRIORITIES-1, &_input_runner, 0);
+    xTaskCreatePinnedToCore(input_runner, "inputRunner", 4096, this, configMAX_PRIORITIES-1, &_input_runner, 0);
     xTaskCreatePinnedToCore(rpm_runner, "rpmRunner", 2048, this, configMAX_PRIORITIES-1, &_rpm_runner, 0);
 
     Logger.Info("Startup done");
@@ -206,19 +175,22 @@ Controller::~Controller()
         Logger.Info(F("     Remove RPM hall sensor interrupt"));
         detachInterrupt(digitalPinToInterrupt(I_SPINDLE_PULSE));
     }
-
-    Logger.Info(F("     Remove interrupts"));
-    detachInterrupt(digitalPinToInterrupt(I_MAIN_POWER));
-    detachInterrupt(digitalPinToInterrupt(I_EMS));
-    detachInterrupt(digitalPinToInterrupt(I_FOR_F));
-    detachInterrupt(digitalPinToInterrupt(I_FOR_B));
-    detachInterrupt(digitalPinToInterrupt(I_LIGHT));
-    detachInterrupt(digitalPinToInterrupt(I_ENERGIZE));
-    detachInterrupt(digitalPinToInterrupt(I_BACKLIGHT));
-    detachInterrupt(digitalPinToInterrupt(I_LUBE));
-    detachInterrupt(digitalPinToInterrupt(I_CONTROLBOARD_DETECT));
+    init_outputs();
 }
 
+
+/**
+ * @brief Configures the relay outputs and switches all of them off. Call this as early as possible, 
+ * as O_SPINDLE_OFF (GPIO5) is pulled high by the ESP32 on reset. 
+ */
+void Controller::init_outputs()
+{
+    for(int pin : { O_SPINDLE_OFF, O_SPINDLE_DIRECTION_SWITCH_A, O_SPINDLE_DIRECTION_SWITCH_B, O_ENGINE_DISCHARGE })
+    {
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, LOW);
+    }
+}
 
 /**
  * @brief Task function managing the display
@@ -328,257 +300,181 @@ void Controller::display_runner(void* args)
 }
 
 /**
- * @brief Task function managing wheel movements. This task runs an endless blocking loop,
- * waiting for notification from handle_encoder_change upon which it will process
- * and execute the appropriate action.
+ * @brief Task function managing the various user input states. Samples the inputs at a fixed interval and never 
+ * waits for anything else, so the emergency shutdown and the start/stop button are always responsive. 
  * @param args - pointer to task arguments 
  */
 void Controller::input_runner(void* args)
 {
-    static int index = 0;
-    bool external_power_loss = false;
     Controller *_this = reinterpret_cast<Controller *>(args);
+    esp_task_wdt_add(NULL);
+        // reset the controller, which drops all relays, should this task ever hang.
     for (;;) 
     { 
-        bool should_print = false;
-
-        //
-        // read input states
-        //
-        vTaskDelay(pdMS_TO_TICKS(DEBOUNCE_MS));
-        _this->_direction_a.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_A);
-        _this->_direction_b.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_B);
-        _this->_common.reported = digitalRead(O_SPINDLE_OFF);
-        _this->_deenergize.reported = digitalRead(O_ENGINE_DISCHARGE);
-        if(digitalRead(I_MAIN_POWER) != _this->_main_power) 
-        {
-            _this->_main_power = !_this->_main_power;
-            should_print = true;
-            Logger.Info_f(F("Main Power changed to: %s"), _this->_main_power ? "Off" : "On");
-        }
-        if(digitalRead(I_EMS) != _this->_has_emergency) 
-        {
-            _this->_has_emergency = !_this->_has_emergency;
-            should_print = true;
-            Logger.Info_f(F("EMS changed to: %s"), _this->_has_emergency ? "Shutdown" : "Energize");
-        }
-        if(digitalRead(I_LIGHT) != _this->_light) 
-        {
-            _this->_light = !_this->_light;
-            Logger.Info_f(F("Light toggled: %s"), _this->_light ? "Off" : "On");
-        }
-        if(digitalRead(I_BACKLIGHT) != _this->_backlight) 
-        {
-            _this->_backlight = !_this->_backlight;
-            Logger.Info_f(F("Backlight toggled: %s"), _this->_backlight ? "On" : "Off");
-        }
-        if(digitalRead(I_LUBE) != _this->_lube) 
-        {
-            _this->_lube = !_this->_lube;
-            Logger.Info_f(F("Lubrication toggled: %s"), _this->_lube ? "Off" : "On");
-        }
-        if(digitalRead(I_FOR_F))
-        {
-            _this->_for_f = true;
-            _this->_for_b = false;
-            _this->_direction_a.desired = false;
-            _this->_direction_b.desired = false;
-            _this->_common.desired = true;
-            if(_this->_direction_a.reported != false || _this->_direction_b.reported != false || _this->_common.reported != true)
-            {
-                should_print = true;
-                Logger.Info(F("Direction changed to: Forward"));
-            }
-        }
-        else if(digitalRead(I_FOR_B))
-        {
-            _this->_for_f = false;
-            _this->_for_b = true;
-            _this->_direction_a.desired = true;
-            _this->_direction_b.desired = true;
-            _this->_common.desired = true;
-            if(_this->_direction_a.reported != true || _this->_direction_b.reported != true || _this->_common.reported != true)
-            {
-                should_print = true;
-                Logger.Info(F("Direction changed to: Backward"));
-            }
-        }
-        else
-        {
-            _this->_for_f = false;
-            _this->_for_b = false;
-            _this->_direction_a.desired = false;
-            _this->_direction_b.desired = false;
-            _this->_common.desired = false;
-            if(_this->_direction_a.reported != false || _this->_direction_b.reported != false || _this->_common.reported != false)
-            {
-                should_print = true;
-                Logger.Info(F("Direction changed to: Neutral"));
-            }
-        }
-        if(digitalRead(I_CONTROLBOARD_DETECT) == HIGH && !_this->_toggle_energize && _this->_is_energized)
-        {
-            // if we read high here, than there is no voltage on the control board. If this happens without 
-            // _toggle_energize being true while _is_energized, then the board has shutdown power basd on current or voltage
-            // draw. So we need to "fake" de-energizing...  
-            external_power_loss = true;
-            Logger.Info(F("Received control board power loss trigger: Shutting down..."));
-        }
-
-        //
-        // take appropriate action
-        //
-        _this->_common.desired = (!_this->_for_b && !_this->_for_f) ? false : true;
-        if(!_this->_has_emergency)
-        {
-            if(_this->_toggle_energize)
-            {
-                _this->_toggle_energize = false;
-                if(!_this->_main_power)
-                {
-                    unsigned int loop_break_counter = 0;
-                    unsigned int stabilization_counter = 0;
-                    byte reg = 0x0;
-
-                    gpio_intr_disable(static_cast<gpio_num_t>(I_ENERGIZE));
-                        // disable the interrupt during processing as there might be a lot of noise 
-                        // coming on that pin during startup/shutdown.
-
-                    do{
-                        bool val = !digitalRead(I_ENERGIZE);            // I_ENERGIZE reads low if the button us pressed
-                        reg = reg << 1;                                 // left shift register
-                        reg |= val ?  1 << 0 : 0 << 0;                  // set least signifcant bit based on read value
-                        stabilization_counter++;
-                        vTaskDelay(pdMS_TO_TICKS(1));              
-                    }
-                    while(reg != 0xff && stabilization_counter < 40);
-                        // delay any action until the button press on Energize is released
-                        // we wait for eight subsequent readings of High before we move on 
-                        // do make sure we are not being hit by bounce.  
-                    if(stabilization_counter < 40)
-                    {
-                        if(_this->_is_energized)
-                        {
-                            Logger.Info_f("    De-Energizing engine...");
-                            gpio_intr_disable(static_cast<gpio_num_t>(I_CONTROLBOARD_DETECT));  
-                                // temporarily disable interrupt to prevent double processing
-                            digitalWrite(O_ENGINE_DISCHARGE, HIGH);
-                            do { 
-                                _this->_is_energized = !digitalRead(I_CONTROLBOARD_DETECT); 
-                                loop_break_counter++;
-                                vTaskDelay(10);
-                            }
-                            while (_this->_is_energized && loop_break_counter < 1000);
-                            if(!_this->_is_energized) Logger.Info("    Engine is now de-energized.");
-                            else
-                            {
-                                Logger.Error("    Engine was not de-energized after waiting for 10sec. Check engine.");
-                            }
-                            digitalWrite(O_ENGINE_DISCHARGE, LOW);
-                            vTaskDelay(pdMS_TO_TICKS(250));
-                            gpio_intr_enable(static_cast<gpio_num_t>(I_CONTROLBOARD_DETECT));
-                                // re-enable interrupt
-                        }
-                        else
-                        {
-                            Logger.Info_f("    Energizing engine...");
-                            do { 
-                                // power on happens on the motor control board, we just wait until we read the voltage
-                                _this->_is_energized = !digitalRead(I_CONTROLBOARD_DETECT);
-                                loop_break_counter++;
-                                vTaskDelay(10); 
-                            }
-                            while (!_this->_is_energized && loop_break_counter < 1000);
-                            if(_this->_is_energized) Logger.Info("    Engine is now energized.");
-                            else
-                            {
-                                Logger.Error("    Engine was not energized after waiting for 10sec. Check engine.");
-                            }
-                        }
-                    }
-                    else
-                    {
-                        Logger.Info(F("Could not obtain stable reading on I_ENERGIZE. Cancelling transaction without change."));
-                        if(!_this->_is_energized && digitalRead(I_CONTROLBOARD_DETECT) == LOW)
-                        {
-                            digitalWrite(O_ENGINE_DISCHARGE, HIGH);
-                            vTaskDelay(pdMS_TO_TICKS(250));
-                            digitalWrite(O_ENGINE_DISCHARGE, LOW);
-                        }
-                    }
-                    gpio_intr_enable(static_cast<gpio_num_t>(I_ENERGIZE));
-                }
-            }
-        
-            if(external_power_loss)
-            {
-                unsigned int loop_break_counter = 0;
-                Logger.Info(F("Responding to control board power loss trigger."));
-                do { 
-                    _this->_is_energized = !digitalRead(I_CONTROLBOARD_DETECT); 
-                    loop_break_counter++;
-                    vTaskDelay(10);
-                }
-                while (_this->_is_energized && loop_break_counter < 1000);
-                    // confirm control board is indeed de-energized.
-                external_power_loss = false;
-            }
-
-            if(!_this->_is_energized)
-            {
-                gpio_intr_disable(static_cast<gpio_num_t>(I_ENERGIZE));  
-                                // temporarily disable interrupt to prevent induction lead processing
-                digitalWrite(O_ENGINE_DISCHARGE, LOW);        
-                if(_this->_direction_a.desired != _this->_direction_a.reported) { digitalWrite(O_SPINDLE_DIRECTION_SWITCH_A, _this->_direction_a.desired); should_print = true; }
-                if(_this->_direction_b.desired != _this->_direction_b.reported) { digitalWrite(O_SPINDLE_DIRECTION_SWITCH_B, _this->_direction_b.desired); should_print = true; }
-                if(_this->_common.desired != _this->_common.reported) { digitalWrite(O_SPINDLE_OFF, _this->_common.desired); should_print = true; }
-                _this->_direction_a.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_A);
-                _this->_direction_b.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_B);
-                _this->_common.reported = digitalRead(O_SPINDLE_OFF);
-                _this->_deenergize.reported = digitalRead(O_ENGINE_DISCHARGE);
-                _this->_has_deferred_action = false;
-                vTaskDelay(pdMS_TO_TICKS(250));
-                gpio_intr_enable(static_cast<gpio_num_t>(I_ENERGIZE));
-            }
-            else
-            {
-                if(_this->_direction_a.desired != _this->_direction_a.reported) _this->_has_deferred_action = true;
-                if(_this->_direction_b.desired != _this->_direction_b.reported) _this->_has_deferred_action = true;
-                if(_this->_common.desired != _this->_common.reported) _this->_has_deferred_action = true;
-                if(_this->_has_deferred_action)
-                {
-                    Logger.Info(F("Deferring Direction change due to engine lockout. Change will take place next time spindle if off."));
-                    should_print = false;
-                }
-            }    
-        }
-        else
-        {
-            Logger.Info(F("Emergceny Shutdown Mode"));
-            digitalWrite(O_ENGINE_DISCHARGE, HIGH);
-            vTaskDelay(1000);
-            digitalWrite(O_SPINDLE_OFF, LOW);
-        }
-        
-        _this->_direction_a.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_A);
-        _this->_direction_b.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_B);
-        _this->_common.reported = digitalRead(O_SPINDLE_OFF);
-        _this->_deenergize.reported = digitalRead(O_ENGINE_DISCHARGE);
-        if(should_print)
-        {
-            Logger.Info  (F("Status:"));
-            Logger.Info_f(F("    Engine power: %s"), _this->_is_energized ? "Hot" : "Cold");
-            Logger.Info_f(F("    Direction Relay A: %s"), _this->_direction_a.reported ? "Reverse" : "Forward");
-            Logger.Info_f(F("    Direction Relay B: %s"), _this->_direction_b.reported ? "Reverse" : "Forward");
-            Logger.Info_f(F("    Direction Relay Common: %s"), _this->_common.reported ? "Energized" : "Off");
-            Logger.Info_f(F("    Denergize Relay: %s"), _this->_deenergize.reported ? "Open" : "Closed");
-        }
-
-        //
-        // block execution until next event trigger
-        //
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        _this->process_inputs();
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(INPUT_POLL_MS));
     }
+}
+
+/**
+ * @brief Samples all inputs, updates the corresponding states and drives the relays. Called every INPUT_POLL_MS.
+ * @details The motor control board is switched on by the start/stop button directly, the firmware only observes 
+ * this. To switch it off, the firmware drives the discharge relay. Outputs are always driven before logging. 
+ */
+void Controller::process_inputs()
+{
+    const TickType_t now = xTaskGetTickCount();
+    bool should_print = false;
+
+    //
+    // sample inputs. Note that main power, light, lube, energize and control board detect are active low.
+    //
+    const bool detect_raw = digitalRead(I_CONTROLBOARD_DETECT);
+    const bool ems_changed = _in_ems.update(digitalRead(I_EMS));
+    const bool detect_changed = _in_detect.update(detect_raw);
+    const bool button_changed = _in_energize.update(digitalRead(I_ENERGIZE));
+    const bool main_power_changed = _in_main_power.update(digitalRead(I_MAIN_POWER));
+    const bool light_changed = _in_light.update(digitalRead(I_LIGHT));
+    const bool backlight_changed = _in_backlight.update(digitalRead(I_BACKLIGHT));
+    const bool lube_changed = _in_lube.update(digitalRead(I_LUBE));
+    const bool for_f_changed = _in_for_f.update(digitalRead(I_FOR_F));
+    const bool for_b_changed = _in_for_b.update(digitalRead(I_FOR_B));
+
+    const bool is_hot = !_in_detect.level();
+    const bool button_down = !_in_energize.level();
+
+    if(detect_changed && is_hot) _hot_since = now;
+    if(is_hot || detect_raw == LOW) _cold_since = now;
+        // any sign of voltage restarts the settling time
+    if(!button_down && _in_energize.is_first_change())
+    {
+        // The button also powers up the board directly. So we need to decide what the press means based on the 
+        // state of the board when the press began, as the board might be up once the press is debounced. 
+        _press_is_stop = is_hot && now - _hot_since >= pdMS_TO_TICKS(HOT_LOCKOUT_MS);
+    }
+
+    _main_power = _in_main_power.level();
+    _light = _in_light.level();
+    _backlight = _in_backlight.level();
+    _lube = _in_lube.level();
+    _for_f = _in_for_f.level();
+    _for_b = !_for_f && _in_for_b.level();
+    _is_energized = is_hot;
+    _has_emergency = _in_ems.level();
+
+    //
+    // determine what to do with the engine
+    //
+    const bool pressed = button_changed && button_down;
+    const EngineAction previous_action = _engine_action;
+    bool timed_out = false;
+    if(_has_emergency)
+    {
+        if(ems_changed) _ems_since = now;
+        _engine_action = EngineAction::None;
+    }
+    else if(is_hot && (ems_changed || (pressed && _press_is_stop)))
+    {
+        // stop button, or emergency shutdown was released while there is still voltage on the board
+        _engine_action = EngineAction::Stopping;
+        _action_since = now;
+    }
+    else if(pressed && !is_hot && !_main_power)
+    {
+        _engine_action = EngineAction::Starting;
+        _action_since = now;
+    }
+    else if(_engine_action == EngineAction::Starting)
+    {
+        timed_out = !is_hot && now - _action_since >= pdMS_TO_TICKS(ENGINE_TIMEOUT_MS);
+        if(is_hot || timed_out) _engine_action = EngineAction::None;
+    }
+    else if(_engine_action == EngineAction::Stopping && !button_down)
+    {
+        // keep discharging while the button is held. Otherwise the button would power up the board again. 
+        timed_out = is_hot && now - _action_since >= pdMS_TO_TICKS(ENGINE_TIMEOUT_MS);
+        if(!is_hot || timed_out) _engine_action = EngineAction::None;
+    }
+
+    //
+    // drive the relays
+    //
+    digitalWrite(O_ENGINE_DISCHARGE, _has_emergency || _engine_action == EngineAction::Stopping);
+    if(_has_emergency && now - _ems_since >= pdMS_TO_TICKS(EMS_RELAY_DELAY_MS)) digitalWrite(O_SPINDLE_OFF, LOW);
+
+    _direction_a.desired = _for_b;
+    _direction_b.desired = _for_b;
+    _common.desired = _for_f || _for_b;
+    _direction_a.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_A);
+    _direction_b.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_B);
+    _common.reported = digitalRead(O_SPINDLE_OFF);
+
+    bool is_pending = _direction_a.desired != _direction_a.reported 
+        || _direction_b.desired != _direction_b.reported 
+        || _common.desired != _common.reported;
+    if(is_pending && !_has_emergency && _engine_action == EngineAction::None 
+        && digitalRead(I_ENERGIZE) == HIGH && now - _cold_since >= pdMS_TO_TICKS(COLD_SETTLE_MS))
+    {
+        // the relays must never switch under load, so we only get here if there was no voltage on the board for a 
+        // while, and it is not about to be powered up. 
+        digitalWrite(O_SPINDLE_DIRECTION_SWITCH_A, _direction_a.desired);
+        digitalWrite(O_SPINDLE_DIRECTION_SWITCH_B, _direction_b.desired);
+        digitalWrite(O_SPINDLE_OFF, _common.desired);
+        _direction_a.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_A);
+        _direction_b.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_B);
+        _common.reported = digitalRead(O_SPINDLE_OFF);
+        is_pending = false;
+        should_print = true;
+    }
+    _deenergize.reported = digitalRead(O_ENGINE_DISCHARGE);
+
+    const bool is_deferred = is_pending && !_has_emergency && (is_hot || _engine_action != EngineAction::None);
+    const bool deferred_changed = is_deferred != _has_deferred_action;
+    _has_deferred_action = is_deferred;
+
+    //
+    // log what happened
+    //
+    if(main_power_changed) Logger.Info_f(F("Main Power changed to: %s"), _main_power ? "Off" : "On");
+    if(ems_changed) Logger.Info_f(F("EMS changed to: %s"), _has_emergency ? "Shutdown" : "Energize");
+    if(light_changed) Logger.Info_f(F("Light toggled: %s"), _light ? "Off" : "On");
+    if(backlight_changed) Logger.Info_f(F("Backlight toggled: %s"), _backlight ? "On" : "Off");
+    if(lube_changed) Logger.Info_f(F("Lubrication toggled: %s"), _lube ? "Off" : "On");
+    if(for_f_changed || for_b_changed) Logger.Info_f(F("Direction selected: %s"), _for_f ? "Forward" : _for_b ? "Backward" : "Neutral");
+    if(pressed && !_has_emergency)
+    {
+        if(_engine_action == EngineAction::Stopping) Logger.Info(F("Stop requested. De-energizing engine..."));
+        else if(_engine_action == EngineAction::Starting) Logger.Info(F("Start requested. Waiting for engine to energize..."));
+        else Logger.Info(F("Start/stop button ignored, main power is off or engine was only just energized."));
+    }
+    if(detect_changed)
+    {
+        if(is_hot) Logger.Info(F("Engine is now energized."));
+        else if(_has_emergency || previous_action == EngineAction::Stopping) Logger.Info(F("Engine is now de-energized."));
+        else Logger.Info(F("Engine lost power without a stop request. Check for overload."));
+    }
+    if(timed_out)
+    {
+        Logger.Error(previous_action == EngineAction::Stopping 
+            ? F("Engine was not de-energized after waiting for 10sec. Check engine.")
+            : F("Engine was not energized after waiting for 10sec. Check engine."));
+    }
+    if(deferred_changed && is_deferred) Logger.Info(F("Deferring direction change until engine is de-energized."));
+    if(should_print || main_power_changed || ems_changed || detect_changed) log_status();
+}
+
+/**
+ * @brief Logs the current engine and relay status
+ */
+void Controller::log_status()
+{
+    Logger.Info  (F("Status:"));
+    Logger.Info_f(F("    Engine power: %s"), _is_energized ? "Hot" : "Cold");
+    Logger.Info_f(F("    Direction Relay A: %s"), _direction_a.reported ? "Reverse" : "Forward");
+    Logger.Info_f(F("    Direction Relay B: %s"), _direction_b.reported ? "Reverse" : "Forward");
+    Logger.Info_f(F("    Direction Relay Common: %s"), _common.reported ? "Energized" : "Off");
+    Logger.Info_f(F("    Denergize Relay: %s"), _deenergize.reported ? "Open" : "Closed");
 }
 
 /**
@@ -693,45 +589,6 @@ bool IRAM_ATTR Controller::read_hall_sensor(void *arg)
     last_stable_state = stable_state;
     portEXIT_CRITICAL_ISR(&_hall_mux);
     return false;
-}
-
-/**
- * @brief Event handler watching for changes on the energize button toggle.
- */
-void IRAM_ATTR Controller::handle_energize()
-{
-    static uint64_t last_toggle_energize = 0;
-    uint64_t currentTime = 0;
-    timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &currentTime); 
-        // Read hardware timer, this is a 64bit value, so it rolls over every
-        // 584,942 years
-    if (currentTime - last_toggle_energize > DEBOUNCE_US) 
-    {
-        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-        last_toggle_energize = currentTime;
-        this->_toggle_energize = true;
-        vTaskNotifyGiveFromISR(this->_input_runner, &xHigherPriorityTaskWoken); 
-        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-    }
-}
-
-/**
- * @brief Event handler watching for changes on any inputs.
- */
-void IRAM_ATTR Controller::handle_input()
-{
-    static uint64_t last_input_change = 0;    
-    uint64_t currentTime = 0;
-    timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &currentTime); 
-        // Read hardware timer, this is a 64bit value, so it rolls over every
-        // 584,942 years
-    if (currentTime - last_input_change > DEBOUNCE_US) 
-    {
-        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-        last_input_change = currentTime;
-        vTaskNotifyGiveFromISR(this->_input_runner, &xHigherPriorityTaskWoken); 
-        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-    }
 }
 
 /**
