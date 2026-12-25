@@ -10,8 +10,21 @@ extern "C" {
   #include <driver/timer.h>
 }
 
-#define DEBOUNCE_US 150000
-#define DEBOUNCE_MS DEBOUNCE_US/1000
+// Input handling. All inputs are sampled every INPUT_POLL_MS. A new level is only accepted once it was
+// read for the given number of consecutive samples, so noise spikes are ignored but short, deliberate 
+// button presses are not.
+#define INPUT_POLL_MS 5
+#define SWITCH_SAMPLES 10           // 50ms, selector and toggle switches
+#define DETECT_SAMPLES 10           // 50ms, control board voltage detection
+#define EMS_ON_SAMPLES 4            // 20ms, entering emergency shutdown
+#define EMS_OFF_SAMPLES 30          // 150ms, leaving emergency shutdown
+#define BUTTON_PRESS_SAMPLES 4      // 20ms, start/stop button press
+#define BUTTON_RELEASE_SAMPLES 10   // 50ms, start/stop button release
+
+#define HOT_LOCKOUT_MS 250          // Presses beginning this soon after the board powers up are considered noise
+#define COLD_SETTLE_MS 250          // Board must be without voltage this long before direction relays may move
+#define ENGINE_TIMEOUT_MS 10000     // Max time to wait for the control board to power up or down
+#define EMS_RELAY_DELAY_MS 1000     // Delay between discharging the engine and opening the common relay
 
 #define I_MAIN_POWER 4
 #define I_EMS 34
@@ -67,6 +80,62 @@ struct State {
 };
 
 /**
+ * @brief Debounces a digital input that is sampled at a regular interval.
+ */
+class DebouncedInput
+{
+    public:
+        /**
+         * @brief Creates a new instance of DebouncedInput
+         * @param high_samples - number of consecutive HIGH samples needed to accept a HIGH level
+         * @param low_samples - number of consecutive LOW samples needed to accept a LOW level
+         */
+        DebouncedInput(unsigned int high_samples, unsigned int low_samples)
+            : _high_samples(high_samples), _low_samples(low_samples) {}
+
+        /**
+         * @brief Sets the level without debouncing. Used to establish the state at startup.
+         * @param level - the level to set
+         */
+        void reset(bool level) { _level = level; _count = 0; }
+
+        /**
+         * @brief Processes a new sample
+         * @param raw - the level read from the pin
+         * @returns True if the debounced level changed with this sample, false otherwise.
+         */
+        bool update(bool raw)
+        {
+            if(raw == _level) { _count = 0; return false; }
+            if(++_count < (raw ? _high_samples : _low_samples)) return false;
+            _level = raw;
+            _count = 0;
+            return true;
+        }
+
+        /**
+         * @brief Gets the debounced level
+         */
+        bool level() const { return _level; }
+
+        /**
+         * @brief True if the last sample was the first one to differ from the debounced level. 
+         */
+        bool is_first_change() const { return _count == 1; }
+
+    private:
+        const unsigned int _high_samples;
+        const unsigned int _low_samples;
+        unsigned int _count = 0;
+        bool _level = false;
+};
+
+/**
+ * @brief Defines what the controller is currently doing with the motor control board
+ */
+enum class EngineAction { None, Starting, Stopping };
+
+/**
  * @brief Implements the basic controller functionality
  */
 class Controller
@@ -82,6 +151,12 @@ class Controller
          * @brief Cleans up resources used by class
          */
         ~Controller();
+
+        /**
+         * @brief Configures the relay outputs and switches all of them off. Call this as early as possible, 
+         * as O_SPINDLE_OFF (GPIO5) is pulled high by the ESP32 on reset. 
+         */
+        static void init_outputs();
 
     protected:
 
@@ -111,16 +186,6 @@ class Controller
         static bool IRAM_ATTR read_hall_sensor(void *arg);
 
         /**
-         * @brief Event handler watching for changes on the energize button toggle.
-         */
-        void IRAM_ATTR handle_energize();
-
-        /**
-         * @brief Event handler watching for changes on any inputs.
-         */
-        void IRAM_ATTR handle_input();
-
-        /**
          * @brief Event handler monitoring the Spindle Pulse
          */
         void IRAM_ATTR handle_spindle_pulse(); 
@@ -133,6 +198,16 @@ class Controller
     private: 
 
         /**
+         * @brief Samples all inputs, updates the corresponding states and drives the relays. Called every INPUT_POLL_MS.
+         */
+        void process_inputs();
+
+        /**
+         * @brief Logs the current engine and relay status
+         */
+        void log_status();
+
+        /**
          * @brief Formats a string, essentially a wrapper for vnsprintf
          * @param format - format string
          * @param ... - variable argument list 
@@ -141,14 +216,13 @@ class Controller
     
         Controller_Display *_display = nullptr;
     
-        TaskHandle_t _display_runner;
-        TaskHandle_t _input_runner;
-        TaskHandle_t _rpm_runner;
+        TaskHandle_t _display_runner = NULL;
+        TaskHandle_t _input_runner = NULL;
+        TaskHandle_t _rpm_runner = NULL;
 
         volatile bool _should_exit = false;
         volatile bool _main_power = false;
         volatile bool _has_emergency = false;
-        volatile bool _toggle_energize = false;
         volatile bool _for_f = false;
         volatile bool _for_b = false;
         volatile bool _light = false;
@@ -166,6 +240,23 @@ class Controller
         volatile State _direction_b;
         volatile State _common;
         volatile State _deenergize;
+
+        // the following are only used by the input task
+        DebouncedInput _in_main_power {SWITCH_SAMPLES, SWITCH_SAMPLES};
+        DebouncedInput _in_for_f {SWITCH_SAMPLES, SWITCH_SAMPLES};
+        DebouncedInput _in_for_b {SWITCH_SAMPLES, SWITCH_SAMPLES};
+        DebouncedInput _in_light {SWITCH_SAMPLES, SWITCH_SAMPLES};
+        DebouncedInput _in_backlight {SWITCH_SAMPLES, SWITCH_SAMPLES};
+        DebouncedInput _in_lube {SWITCH_SAMPLES, SWITCH_SAMPLES};
+        DebouncedInput _in_detect {DETECT_SAMPLES, DETECT_SAMPLES};
+        DebouncedInput _in_ems {EMS_ON_SAMPLES, EMS_OFF_SAMPLES};
+        DebouncedInput _in_energize {BUTTON_RELEASE_SAMPLES, BUTTON_PRESS_SAMPLES};
+        EngineAction _engine_action = EngineAction::None;
+        TickType_t _action_since = 0;       // when _engine_action was started
+        TickType_t _hot_since = 0;          // when the control board was last found to be powered up
+        TickType_t _cold_since = 0;         // when voltage was last seen on the control board
+        TickType_t _ems_since = 0;          // when the emergency shutdown began
+        bool _press_is_stop = false;        // true if the current button press is a request to stop
     
         SemaphoreHandle_t _display_mutex;       
 };

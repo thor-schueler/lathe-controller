@@ -12,6 +12,10 @@
 #define SERIAL_LOGGER_BAUD_RATE 115200
 #endif
 
+#ifndef SERIAL_LOGGER_TX_BUFFER_SIZE
+#define SERIAL_LOGGER_TX_BUFFER_SIZE 1024
+#endif
+
 /**
  * @brief Allows logging of messages and errors to the serial console.
  * 

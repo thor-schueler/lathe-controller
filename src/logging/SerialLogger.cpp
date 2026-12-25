@@ -197,6 +197,8 @@ void SerialLogger::SetSpeed(uint32_t speed)
     Serial.flush();
     Serial.end();
   }
+  Serial.setTxBufferSize(SERIAL_LOGGER_TX_BUFFER_SIZE);
+    // buffer the output so logging does not hold up the task managing the relays
   Serial.begin(speed);
 }
 

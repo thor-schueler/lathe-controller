@@ -40,6 +40,8 @@ Controller *controller = NULL;
  */
 void setup()
 {
+  Controller::init_outputs();  // must be first, GPIO5 (spindle common relay) is pulled high on reset
+
   //
   // Initialize configuration data from EEPROM
   //
