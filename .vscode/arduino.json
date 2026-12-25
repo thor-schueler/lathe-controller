@@ -12,7 +12,7 @@
         ],
         [
             "upload.maximum_size",
-            "4194304"
+            "2097152"
         ],
         [
             "build.partitions",

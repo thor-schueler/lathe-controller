@@ -52,7 +52,7 @@ void Controller_Display::test()
 void Controller_Display::update_background()
 {
     draw_background(lcars, lcars_size);
-    fill_rect(70, rpm_y, rpm_x, digit_h+5, 0x0);
+    fill_rect(70, rpm_y, rpm_x-70, digit_h+5, 0x0);
 
     // the RPM digits and speed bars are gone now, so make sure they are drawn again
     memset(_current_digits, -1, sizeof(_current_digits));
@@ -87,9 +87,9 @@ void Controller_Display::update_engine_state(bool energized)
  */
 void Controller_Display::update_for_state(bool for_f, bool for_b)
 {
-  draw_image((for_f && !for_b) ? forward_on : forward_off, (for_f && !for_b) ? forward_on_size : forward_off_size, forward_x, forward_y, forward_w, forward_y);
-  draw_image((!for_f && !for_b) ? neutral_on : neutral_off, (!for_f && !for_b) ? neutral_on_size : neutral_off_size, neutral_x, neutral_y, neutral_w, neutral_y);
-  draw_image((!for_f && for_b) ? backward_on : backward_off, (!for_f && for_b) ? backward_on_size : backward_off_size, backward_x, backward_y, backward_w, backward_y);
+  draw_image((for_f && !for_b) ? forward_on : forward_off, (for_f && !for_b) ? forward_on_size : forward_off_size, forward_x, forward_y, forward_w, forward_h);
+  draw_image((!for_f && !for_b) ? neutral_on : neutral_off, (!for_f && !for_b) ? neutral_on_size : neutral_off_size, neutral_x, neutral_y, neutral_w, neutral_h);
+  draw_image((!for_f && for_b) ? backward_on : backward_off, (!for_f && for_b) ? backward_on_size : backward_off_size, backward_x, backward_y, backward_w, backward_h);
 }
 
 /**
