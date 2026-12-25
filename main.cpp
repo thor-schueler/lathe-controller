@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * This is the firmware for teh HF 7x10 Minilathe controller with TFT display. 
- *   
+ * This is the firmware for the HF 7x10 mini lathe controller with TFT display. See README.md for the hardware,
+ * the pin assignments and how to build it.
  */
 
 #define HIGH_WATER_MARK_LOOP_SKIP 120
@@ -33,17 +33,15 @@ SET_LOOP_TASK_STACK_SIZE(16384);
 Controller *controller = NULL;
 
 /**
- * @brief Performs system setup activities, including connecting to WIFI, setting time, obtaining the IoTHub info 
- * from DPS if necessary and connecting the IoTHub. Use this method to also register various delegates and command
- * handlers.
- * 
+ * @brief Switches off all relays, starts the serial log and creates the controller. The controller initializes the
+ * display, the inputs and the RPM timer, and starts the tasks that do the actual work.
  */
 void setup()
 {
   Controller::init_outputs();  // must be first, GPIO5 (spindle common relay) is pulled high on reset
 
   //
-  // Initialize configuration data from EEPROM
+  // Start the serial log. Nothing is logged before this.
   //
   Logger.SetSpeed(BAUD_RATE);
 
@@ -65,9 +63,7 @@ void setup()
 }
 
 /**
- * @brief Main loop. Use this loop to execute recurring tasks. In this sample, we will periodically send telemetry
- * and query and update the device twin.  
- * 
+ * @brief Main loop. There is nothing to do here, everything runs in the tasks started by the controller.
  */
 void loop()
 {
