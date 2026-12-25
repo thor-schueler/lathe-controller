@@ -10,7 +10,7 @@
 #define BAUD_RATE 115200
 
 #include "Arduino.h"
-#include "ESP.h"
+#include "Esp.h"
 #include <SPI.h>
 
 // C99 libraries

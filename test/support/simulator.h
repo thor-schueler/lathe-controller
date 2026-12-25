@@ -1,0 +1,75 @@
+// Copyright (c) Thor Schueler. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <vector>
+
+struct SimulatedTask;
+
+/**
+ * @brief Simulates the parts of the ESP32 the firmware uses: time, pins, tasks and hardware timers.
+ * @details Time only passes when a test calls run_ms() or run_us(), or when setup() calls delay(). The tasks of
+ * the firmware take turns: a task runs until it calls vTaskDelay(), and its code takes no time at all. So every run
+ * gives the same result, and an hour of simulated time takes seconds. It also means that problems that only occur
+ * when tasks interrupt each other, or when code is slow, do not show up here.
+ */
+class Simulator
+{
+public:
+  struct Timer
+  {
+    bool running = false;
+    uint64_t started_us = 0;
+    uint64_t alarm_us = 0;
+    bool (*handler)(void*) = nullptr;
+    void* args = nullptr;
+  };
+
+  static const int PIN_COUNT = 40;
+
+  /**
+   * @brief Goes back to the state after a reset. All tasks must have been deleted.
+   */
+  void reset();
+
+  /**
+   * @brief Lets time pass
+   */
+  void run_ms(uint64_t ms) { run_us(ms * 1000); }
+  void run_us(uint64_t us);
+
+  /**
+   * @brief Sets the clock without running anything
+   */
+  void set_time_us(uint64_t us) { _now_us = us; }
+  uint64_t now_us() const { return _now_us; }
+  uint64_t now_ms() const { return _now_us / 1000; }
+
+  int pin(int pin) const { return _pins[pin]; }
+  void set_pin(int pin, bool level);
+
+  // used by the simulated Arduino and ESP32 functions
+  SimulatedTask* create_task(void (*function)(void*), void* args, unsigned int priority);
+  void delete_task(SimulatedTask* task);
+  void delay(uint32_t ms);
+  Timer timers[2];
+  bool keep_sampling = false;                         // see run_us()
+
+  std::function<void()> on_ms;                        // called every ms, before the tasks
+  std::function<void()> on_step;                      // called whenever time has passed
+  std::function<void(int pin, bool level)> on_pin;    // called when a pin changes, before the change
+
+private:
+  void run_tasks();
+  void run_timer();
+
+  uint64_t _now_us = 0;
+  uint64_t _next_alarm_us = 0;
+  int _quiet_alarms = 0;                              // timer interrupts since the spindle pulse pin has changed
+  bool _pins[PIN_COUNT] = {};
+  std::vector<std::unique_ptr<SimulatedTask>> _tasks; // highest priority first
+};
+extern Simulator sim;
