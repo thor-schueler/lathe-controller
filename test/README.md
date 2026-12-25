@@ -55,5 +55,6 @@ Real electrical noise, the timing of the real relays, the wiring, whether the fi
 - [ ] Short taps and long presses of the button both start and stop the engine
 - [ ] Changing the direction while the engine is energized shows the warning, and the relays only move after it was stopped
 - [ ] The emergency stop shuts down the engine, which stays off after the release and can then be started again
+- [ ] The emergency screen is complete and stays that way while the relays switch, it is only drawn once
 - [ ] After that, the display shows everything again, including the RPM
 - [ ] With the motor connected: the RPM is steady and right at a low and at a high speed, and returns to 0

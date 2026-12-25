@@ -13,6 +13,9 @@ SpiPanel panel;
 void SpiPanel::clear()
 {
   _pixels.assign(WIDTH * HEIGHT, 0);
+  _area_pixels = 0;
+  _written_pixels = 0;
+  _wrong_sizes = 0;
 }
 
 void SpiPanel::receive(uint8_t data)
@@ -21,6 +24,8 @@ void SpiPanel::receive(uint8_t data)
 
   if(digitalRead(RS) == LOW)
   {
+    if(_area_pixels > 0 && _area_pixels != (_x2 - _x1 + 1) * (_y2 - _y1 + 1)) _wrong_sizes++;
+    _area_pixels = 0;
     _command = data;
     _arg_count = 0;
     _x = _x1;
@@ -42,6 +47,8 @@ void SpiPanel::receive(uint8_t data)
   else if(_command == ILI9341_RAMWR && _arg_count == 2)
   {
     _arg_count = 0;
+    _area_pixels++;
+    _written_pixels++;
     if(_x < WIDTH && _y < HEIGHT) _pixels[_y * WIDTH + _x] = _args[0] << 8 | _args[1];
     if(++_x > _x2)
     {

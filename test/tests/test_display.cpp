@@ -75,6 +75,43 @@ TEST_SUITE("display")
     CHECK(is_same);
   }
 
+  TEST_CASE("the emergency screen is drawn once per emergency stop")
+  {
+    Lathe lathe;
+    for(int i = 0; i < 2; i++)
+    {
+      CAPTURE(i);
+      const uint64_t before = panel.written_pixels();
+      lathe.set_emergency_stop(true);
+      lathe.run_ms(5000);
+      CHECK(lathe.shows_emergency());
+      CHECK(panel.written_pixels() - before == SpiPanel::WIDTH * SpiPanel::HEIGHT);
+      lathe.set_emergency_stop(false);
+      lathe.run_ms(1000);
+      CHECK_FALSE(lathe.shows_emergency());
+    }
+  }
+
+  TEST_CASE("every image has the size of the area it is drawn to")
+  {
+    Lathe lathe;
+    for(Selector selector : { Selector::Neutral, Selector::Backward, Selector::Forward })
+    {
+      lathe.select(selector);
+      lathe.run_ms(300);
+    }
+    for(double rpm : { 300, 1250, 2600 })
+    {
+      lathe.spindle_rpm = rpm;
+      lathe.run_ms(1000);
+    }
+    lathe.set_emergency_stop(true);
+    lathe.run_ms(300);
+    lathe.set_emergency_stop(false);
+    lathe.run_ms(300);
+    CHECK(panel.wrong_sizes() == 0);
+  }
+
   TEST_CASE("switches that change during an emergency stop are shown afterwards")
   {
     Lathe lathe;
