@@ -1,4 +1,4 @@
-# Lathe Controller Firmware
+# Lathe Controller
 
 This repo contains the firmware for an ESP32 based controller for an HF 7x10 minilathe. 
 

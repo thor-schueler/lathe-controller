@@ -19,6 +19,6 @@
             "partitions"
         ]
     ],
-    "sketch": "Lathe Controller Firmware.ino",
+    "sketch": "lathe-controller.ino",
     "port": "COM3"
 }
