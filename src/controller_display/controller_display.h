@@ -206,6 +206,11 @@ class Controller_Display:public DISPLAY_SPI
 		uint8_t* buf1 = nullptr;
 		uint8_t* buf2 = nullptr;
 		bool w_area_initialized = false;
+
+		// what is currently shown on the display, used to only draw what has changed
+		int8_t _current_digits[4] = { -1, -1, -1, -1 };
+		unsigned int _current_rpm = -1;
+		uint16_t _current_scale[6] = { 0, 0, 0, 0, 0, 0 };
 };
 
 #endif
