@@ -21,6 +21,18 @@ TEST_SUITE("emergency stop")
     CHECK(lathe.is_discharging());
   }
 
+  TEST_CASE("the status is logged once, when all relays have switched")
+  {
+    Lathe lathe;
+    lathe.start();
+    lathe.clear_log();
+    lathe.set_emergency_stop(true);
+    lathe.run_ms(3000);
+    CHECK(lathe.count_logged("Status:") == 1);
+    CHECK(lathe.has_logged("Engine power: Cold"));
+    CHECK(lathe.has_logged("Direction Relay Common: Off"));
+  }
+
   TEST_CASE("it also works while waiting for the engine to start")
   {
     Lathe lathe;

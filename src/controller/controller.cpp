@@ -121,7 +121,10 @@ Controller::Controller()
     _backlight = _in_backlight.level();
     _lube = _in_lube.level();
     _is_energized = !_in_detect.level();
-    _hot_since = _cold_since = _ems_since = xTaskGetTickCount();
+    _stopping_since = _cold_since = _ems_since = _action_since = xTaskGetTickCount();
+    if(_is_energized && !_has_emergency) _engine_action = EngineAction::Stopping;
+        // The controller was reset while the engine was on. That has dropped the relays, so shut down the engine too
+        // and begin in a defined state. The input task takes it from here.
     Logger.Info_f(F("         Main Power: %s"), _main_power ? "Off" : "On");
     Logger.Info_f(F("         Emergency Shutdown: %s"), _has_emergency ? "On" : "Off");
     Logger.Info_f(F("         Forward Selector: %s"), _for_f ? "On" : "Off");      
@@ -130,6 +133,7 @@ Controller::Controller()
     Logger.Info_f(F("         Backlight: %s"), _backlight ? "On" : "Off");  
     Logger.Info_f(F("         Lube: %s"), _lube ? "Off" : "On");
     Logger.Info_f(F("         Energized: %s"), _is_energized ? "HOT" : "COLD");
+    if(_engine_action == EngineAction::Stopping) Logger.Info(F("Engine was already energized at startup. De-energizing engine..."));
 
     Logger.Info(F("....Generating Mutexes"));
     _display_mutex = xSemaphoreCreateBinary();  xSemaphoreGive(_display_mutex);
@@ -230,6 +234,17 @@ void Controller::display_runner(void* args)
             }
             else
             {
+                // Drawing takes time, and the inputs can change meanwhile. So take a copy of what is drawn, otherwise
+                // a change during the drawing would be taken as already drawn, and never appear on the display.
+                const bool main_power = _this->_main_power;
+                const bool is_energized = _this->_is_energized;
+                const bool for_f = _this->_for_f;
+                const bool for_b = _this->_for_b && !for_f;
+                const bool light = _this->_light;
+                const bool backlight = _this->_backlight;
+                const bool lube = _this->_lube;
+                const bool has_deferred_action = _this->_has_deferred_action;
+
                 if(((state >> 0) & 0x1) || ((state >> 15) & 0x1))
                 {
                     //restore display background after emergency and reset state
@@ -249,52 +264,52 @@ void Controller::display_runner(void* args)
                     _this->_display->update_scale(rpm);
                 }
 
-                if(((state >> 1) & 0x1) != _this->_main_power || ((state >> 2) & 0x1) != _this->_is_energized || ((state >> 15) & 0x1))
+                if(((state >> 1) & 0x1) != main_power || ((state >> 2) & 0x1) != is_energized || ((state >> 15) & 0x1))
                 {
                     // update engine energized state
-                    _this->_display->update_engine_state(_this->_is_energized);
+                    _this->_display->update_engine_state(is_energized);
 
                     // update power state
-                    _this->_display->update_power_state(_this->_main_power);
+                    _this->_display->update_power_state(main_power);
                 
-                    state = (state & ~(1 << 1)) | (_this->_main_power << 1);
-                    state = (state & ~(1 << 2)) | (_this->_is_energized << 2);
+                    state = (state & ~(1 << 1)) | (main_power << 1);
+                    state = (state & ~(1 << 2)) | (is_energized << 2);
                 }
 
-                if(((state >> 3) & 0x1) != _this->_for_f || ((state >> 4) & 0x1) != _this->_for_b || ((state >> 15) & 0x1))
+                if(((state >> 3) & 0x1) != for_f || ((state >> 4) & 0x1) != for_b || ((state >> 15) & 0x1))
                 {
                     // update FOR state
-                    _this->_display->update_for_state(_this->_for_f, _this->_for_b);
-                    state = (state & ~(1 << 3)) | (_this->_for_f << 3);
-                    state = (state & ~(1 << 4)) | (_this->_for_b << 4);
+                    _this->_display->update_for_state(for_f, for_b);
+                    state = (state & ~(1 << 3)) | (for_f << 3);
+                    state = (state & ~(1 << 4)) | (for_b << 4);
                 }
 
-                if(((state >> 5) & 0x1) != _this->_light || ((state >> 15) & 0x1))
+                if(((state >> 5) & 0x1) != light || ((state >> 15) & 0x1))
                 {
                     // update light state
-                    _this->_display->update_light_state(_this->_light);
-                    state = (state & ~(1 << 5)) | (_this->_light << 5);
+                    _this->_display->update_light_state(light);
+                    state = (state & ~(1 << 5)) | (light << 5);
                 }
           
-                if(((state >> 6) & 0x1) != _this->_backlight || ((state >> 15) & 0x1))
+                if(((state >> 6) & 0x1) != backlight || ((state >> 15) & 0x1))
                 {
                     // update backlight state
-                    _this->_display->update_back_light(_this->_backlight);
-                    state = (state & ~(1 << 6)) | (_this->_backlight << 6);
+                    _this->_display->update_back_light(backlight);
+                    state = (state & ~(1 << 6)) | (backlight << 6);
                 }
 
-                if(((state >> 7) & 0x1) != _this->_lube || ((state >> 15) & 0x1))
+                if(((state >> 7) & 0x1) != lube || ((state >> 15) & 0x1))
                 {
                     // update lube state
-                    _this->_display->update_lube_state(_this->_lube);
-                    state = (state & ~(1 << 7)) | (_this->_lube << 7);
+                    _this->_display->update_lube_state(lube);
+                    state = (state & ~(1 << 7)) | (lube << 7);
                 }
 
-                if(((state >> 8) & 0x1) != _this->_has_deferred_action)
+                if(((state >> 8) & 0x1) != has_deferred_action)
                 {
                     // update warning area
-                    _this->_display->update_warning(_this->_has_deferred_action);
-                    state = (state & ~(1 << 8)) | (_this->_has_deferred_action << 8);
+                    _this->_display->update_warning(has_deferred_action);
+                    state = (state & ~(1 << 8)) | (has_deferred_action << 8);
                 }
             }
             xSemaphoreGive(_this->_display_mutex);
@@ -330,15 +345,16 @@ void Controller::input_runner(void* args)
 void Controller::process_inputs()
 {
     const TickType_t now = xTaskGetTickCount();
-    bool should_print = false;
+    bool relays_switched = false;
 
     //
     // sample inputs. Note that main power, light, lube, energize and control board detect are active low.
     //
     const bool detect_raw = digitalRead(I_CONTROLBOARD_DETECT);
+    const bool button_raw = digitalRead(I_ENERGIZE);
     const bool ems_changed = _in_ems.update(digitalRead(I_EMS));
     const bool detect_changed = _in_detect.update(detect_raw);
-    const bool button_changed = _in_energize.update(digitalRead(I_ENERGIZE));
+    const bool button_changed = _in_energize.update(button_raw);
     const bool main_power_changed = _in_main_power.update(digitalRead(I_MAIN_POWER));
     const bool light_changed = _in_light.update(digitalRead(I_LIGHT));
     const bool backlight_changed = _in_backlight.update(digitalRead(I_BACKLIGHT));
@@ -349,14 +365,15 @@ void Controller::process_inputs()
     const bool is_hot = !_in_detect.level();
     const bool button_down = !_in_energize.level();
 
-    if(detect_changed && is_hot) _hot_since = now;
     if(is_hot || detect_raw == LOW) _cold_since = now;
         // any sign of voltage restarts the settling time
     if(!button_down && _in_energize.is_first_change())
     {
+        _press_since = now;
         // The button also powers up the board directly. So we need to decide what the press means based on the 
         // state of the board when the press began, as the board might be up once the press is debounced. 
-        _press_is_stop = is_hot && now - _hot_since >= pdMS_TO_TICKS(HOT_LOCKOUT_MS);
+        _press_is_stop = is_hot || (_engine_action == EngineAction::Starting && detect_raw == LOW);
+            // the second one is a fast second tap, before the voltage from the first one was accepted
     }
 
     _main_power = _in_main_power.level();
@@ -379,13 +396,13 @@ void Controller::process_inputs()
         if(ems_changed) _ems_since = now;
         _engine_action = EngineAction::None;
     }
-    else if(is_hot && (ems_changed || (pressed && _press_is_stop)))
+    else if((is_hot && ems_changed) || (pressed && _press_is_stop))
     {
         // stop button, or emergency shutdown was released while there is still voltage on the board
         _engine_action = EngineAction::Stopping;
-        _action_since = now;
+        _action_since = _stopping_since = now;
     }
-    else if(pressed && !is_hot && !_main_power)
+    else if(pressed && !is_hot && !_main_power && _engine_action != EngineAction::Stopping)
     {
         _engine_action = EngineAction::Starting;
         _action_since = now;
@@ -395,11 +412,13 @@ void Controller::process_inputs()
         timed_out = !is_hot && now - _action_since >= pdMS_TO_TICKS(ENGINE_TIMEOUT_MS);
         if(is_hot || timed_out) _engine_action = EngineAction::None;
     }
-    else if(_engine_action == EngineAction::Stopping && !button_down)
+    else if(_engine_action == EngineAction::Stopping)
     {
-        // keep discharging while the button is held. Otherwise the button would power up the board again. 
-        timed_out = is_hot && now - _action_since >= pdMS_TO_TICKS(ENGINE_TIMEOUT_MS);
-        if(!is_hot || timed_out) _engine_action = EngineAction::None;
+        // The button powers up the board directly, only the discharge relay can keep it off. So keep discharging while
+        // the button is held, and for a while after that. This way the second tap of a double tap has no effect.
+        if(is_hot || button_down || button_raw == LOW) _stopping_since = now;
+        timed_out = is_hot && !button_down && now - _action_since >= pdMS_TO_TICKS(ENGINE_TIMEOUT_MS);
+        if(timed_out || now - _stopping_since >= pdMS_TO_TICKS(RESTART_LOCKOUT_MS)) _engine_action = EngineAction::None;
     }
 
     //
@@ -419,18 +438,18 @@ void Controller::process_inputs()
         || _direction_b.desired != _direction_b.reported 
         || _common.desired != _common.reported;
     if(is_pending && !_has_emergency && _engine_action == EngineAction::None 
-        && digitalRead(I_ENERGIZE) == HIGH && now - _cold_since >= pdMS_TO_TICKS(COLD_SETTLE_MS))
+        && button_raw == HIGH && now - _cold_since >= pdMS_TO_TICKS(COLD_SETTLE_MS))
     {
         // the relays must never switch under load, so we only get here if there was no voltage on the board for a 
         // while, and it is not about to be powered up. 
         digitalWrite(O_SPINDLE_DIRECTION_SWITCH_A, _direction_a.desired);
         digitalWrite(O_SPINDLE_DIRECTION_SWITCH_B, _direction_b.desired);
         digitalWrite(O_SPINDLE_OFF, _common.desired);
+        relays_switched = true;
         _direction_a.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_A);
         _direction_b.reported = digitalRead(O_SPINDLE_DIRECTION_SWITCH_B);
         _common.reported = digitalRead(O_SPINDLE_OFF);
         is_pending = false;
-        should_print = true;
     }
     _deenergize.reported = digitalRead(O_ENGINE_DISCHARGE);
 
@@ -449,14 +468,20 @@ void Controller::process_inputs()
     if(for_f_changed || for_b_changed) Logger.Info_f(F("Direction selected: %s"), _for_f ? "Forward" : _for_b ? "Backward" : "Neutral");
     if(pressed && !_has_emergency)
     {
-        if(_engine_action == EngineAction::Stopping) Logger.Info(F("Stop requested. De-energizing engine..."));
+        if(_engine_action == EngineAction::Stopping)
+        {
+            if(previous_action != EngineAction::Stopping) Logger.Info(F("Stop requested. De-energizing engine..."));
+            else Logger.Info(F("Start/stop button ignored, engine is being stopped."));
+        }
         else if(_engine_action == EngineAction::Starting) Logger.Info(F("Start requested. Waiting for engine to energize..."));
-        else Logger.Info(F("Start/stop button ignored, main power is off or engine was only just energized."));
+        else if(is_hot) Logger.Info(F("Engine was powered up by this press."));
+        else Logger.Info(F("Start/stop button ignored, main power is off."));
     }
     if(detect_changed)
     {
         if(is_hot) Logger.Info(F("Engine is now energized."));
         else if(_has_emergency || previous_action == EngineAction::Stopping) Logger.Info(F("Engine is now de-energized."));
+        else if(_main_power || digitalRead(I_MAIN_POWER)) Logger.Info(F("Engine lost power because main power is off."));
         else Logger.Info(F("Engine lost power without a stop request. Check for overload."));
     }
     if(timed_out)
@@ -466,7 +491,27 @@ void Controller::process_inputs()
             : F("Engine was not energized after waiting for 10sec. Check engine."));
     }
     if(deferred_changed && is_deferred) Logger.Info(F("Deferring direction change until engine is de-energized."));
-    if(should_print || main_power_changed || ems_changed || detect_changed) log_status();
+    if(button_changed && !button_down)
+    {
+        // The board needs a certain press to stay on, which can be longer than what is accepted as a press here
+        Logger.Info_f(F("Start/stop button released after %lu ms. Engine is %s."),
+            (unsigned long)(pdTICKS_TO_MS(now - _press_since) - (BUTTON_RELEASE_SAMPLES - 1) * INPUT_POLL_MS), is_hot ? "on" : "off");
+    }
+    if(relays_switched) Logger.Info_f(F("Direction relays switched to: %s"), _for_f ? "Forward" : _for_b ? "Backward" : "Neutral");
+
+    // One event often leads to the next, so log the status once when everything has settled. During an emergency
+    // shutdown that includes the common relay.
+    if(relays_switched || main_power_changed || ems_changed || detect_changed)
+    {
+        _is_status_due = true;
+        _status_since = now;
+    }
+    if(_is_status_due && now - _status_since >= pdMS_TO_TICKS(STATUS_DELAY_MS)
+        && _engine_action != EngineAction::Stopping && !(_has_emergency && _common.reported))
+    {
+        _is_status_due = false;
+        log_status();
+    }
 }
 
 /**
@@ -547,7 +592,24 @@ void Controller::calculate_rpm()
         this->_rpm = 0;
         return;
     }
-    const float rawRPM = 60000000.0 / avgDelta;
+
+    // The average lags behind when the speed changes quickly, for example when the spindle is stopped. So if the last two
+    // revolutions both differ clearly from the average, only use those. A single one can also be a missed pulse.
+    float delta = avgDelta;
+    if (intervals > 2)
+    {
+        const float previousDelta = times[count - 2] - times[count - 3];
+        const bool is_slowing = lastDelta > RPM_CHANGE_FACTOR * avgDelta && previousDelta > RPM_CHANGE_FACTOR * avgDelta;
+        const bool is_accelerating = lastDelta * RPM_CHANGE_FACTOR < avgDelta && previousDelta * RPM_CHANGE_FACTOR < avgDelta;
+        if (is_slowing || is_accelerating) delta = (lastDelta + previousDelta) / 2.0;
+        if (is_slowing)
+        {
+            // Keep counting down while waiting for the next pulse. It would have come by now if the spindle was faster.
+            if (lastDelta > delta) delta = lastDelta;
+            if (now - newest > delta) delta = now - newest;
+        }
+    }
+    const float rawRPM = 60000000.0 / delta;
 
     // Jitter suppression
     if (RPM_SMOOTHING_ALPHA > 0.0 && RPM_SMOOTHING_ALPHA < 1.0 && abs((int)rawRPM - (int)this->_rpm) > MIN_RPM_DELTA)

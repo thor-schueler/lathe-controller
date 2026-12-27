@@ -99,18 +99,30 @@ int SpiPanel::rpm() const
   return factor > 1 ? value : -1;
 }
 
+// Sending takes time, during which the other tasks run. So the tests notice if an input that changes while something
+// is drawn gets lost.
+static void send(uint8_t data)
+{
+  static const int BYTES_PER_MS = SPI_BUS_FREQUENCY / 8 / 1000;
+  static int sent = 0;
+  panel.receive(data);
+  if(++sent < BYTES_PER_MS) return;
+  sent = 0;
+  delay(1);
+}
+
 void SPIClass::write(uint8_t data)
 {
-  panel.receive(data);
+  send(data);
 }
 
 void SPIClass::write16(uint16_t data)
 {
-  panel.receive(data >> 8);
-  panel.receive(data & 0xff);
+  send(data >> 8);
+  send(data & 0xff);
 }
 
 void SPIClass::transferBytes(const uint8_t* data, uint8_t*, uint32_t size)
 {
-  for(uint32_t i = 0; i < size; i++) panel.receive(data[i]);
+  for(uint32_t i = 0; i < size; i++) send(data[i]);
 }

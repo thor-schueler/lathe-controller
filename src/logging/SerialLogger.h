@@ -18,8 +18,8 @@
 
 #ifndef SERIAL_LOGGER_TX_BUFFER_SIZE
 #define SERIAL_LOGGER_TX_BUFFER_SIZE 2048
-  // An emergency shutdown logs two bursts of status lines in quick succession, about 1300 bytes together with
-  // the overhead of the UART driver. Both have to fit, as lines are dropped when the buffer is full.
+  // Has room for more than two bursts of status lines, which are about 650 bytes each together with the overhead
+  // of the UART driver. A burst has to fit, as lines are dropped when the buffer is full.
 #endif
 
 /**

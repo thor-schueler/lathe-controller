@@ -29,7 +29,7 @@
 ---
 
 > [!NOTE]
-> **Status:** the version is 0.99.00. The changes since the release [v0.99.0](https://github.com/thor-schueler/lathe-controller/releases/tag/v0.99.0) have been compiled and tested in simulation, but not on the lathe yet. Run the [checklist](test/README.md#what-they-cannot-show) with the motor disconnected before you use a build of `master`.
+> **Status:** the version is 0.99.00. The changes since the release [v0.99.0](https://github.com/thor-schueler/lathe-controller/releases/tag/v0.99.0) are being tested on the lathe. Run the [checklist](test/README.md#what-they-cannot-show) with the motor disconnected before you use a build of `master`.
 
 ## Safety
 
@@ -89,8 +89,10 @@ What a press does depends on whether the motor control board had power **when th
 |:--|:--|:--|
 | No power, main power on | Start | The button powers up the board directly. The controller leaves the relays alone and waits up to 10 s for the board to get power |
 | No power, main power off | Ignored | Only logged |
-| Has power | Stop | The discharge relay is on until the board has no power and the button was released. If the board does not switch off, the controller gives up 10 s after the press. While the button is held the relay always stays on, as the button would power up the board again |
-| Got power less than 250 ms ago | Ignored | Taken as noise, or as a second tap |
+| Has power | Stop | The discharge relay is on until the board has had no power and the button was released for 0.5 s. If the board does not switch off, the controller gives up 10 s after the press. While the button is held the relay always stays on, as the button would power up the board again |
+| Is being switched off | Ignored | The discharge relay stays on, so the board does not power up again. A new start is possible 0.5 s after the last press |
+
+So a double tap always ends with the engine off, whether it was on or off before.
 
 ### Direction
 
@@ -104,11 +106,15 @@ The three relays for the direction follow the selector:
 
 They only switch if all of this is true:
 
-* the motor control board has had no power for at least 250 ms,
+* the motor control board has had no power for at least 250 ms, or 0.5 s after a stop with the button,
 * no start or stop is in progress and the button is not pressed,
 * there is no emergency shutdown.
 
 Until then the change is pending. The display shows the warning if the engine is the reason for that. Putting the selector back cancels the change.
+
+### Reset while the engine is on
+
+A reset of the ESP32 drops all relays, so the motor stops, but the motor control board keeps its power. The controller notices that when it starts, and switches off the board. Then the direction relays follow the selector again, and the engine stays off until the start button is pressed.
 
 ### Emergency shutdown
 
@@ -119,7 +125,7 @@ Until then the change is pending. The display shows the warning if the engine is
 
 ### Speed
 
-The sensor gives one pulse per revolution. A pulse counts if the signal is low for three samples in a row (75 µs), which filters out short spikes. The speed is the average over the last 12 pulses, going back no more than 3 s, so 20 RPM is the lowest speed that can be shown. The display follows when the speed changes by more than 10 RPM, and returns to 0 when the next pulse is overdue.
+The sensor gives one pulse per revolution. A pulse counts if the signal is low for three samples in a row (75 µs), which filters out short spikes. The speed is the average over the last 12 pulses, going back no more than 3 s, so 20 RPM is the lowest speed that can be shown. When the last two revolutions both differ from the average by more than 10%, only those count, so the display follows a spindle that is braked. The display follows when the speed changes by more than 10 RPM, and returns to 0 when the next pulse is overdue.
 
 ## Operation
 
@@ -168,17 +174,17 @@ All inputs are 3.3 V. The ESP32 does not tolerate 5 V on its pins.
 | GPIO | Name in the code | Signal | Active | Pull | If the wire breaks |
 |:--|:--|:--|:--|:--|:--|
 | 4 | `I_MAIN_POWER` | Main power | low | internal up | Main power off |
-| 34 | `I_EMS` | Emergency stop | **high** | external | To be confirmed |
-| 39 | `I_ENERGIZE` | Start/stop button | low | external | To be confirmed |
-| 35 | `I_FOR_F` | Selector in forward | high | external | To be confirmed |
-| 36 | `I_FOR_B` | Selector in reverse | high | external | To be confirmed |
+| 34 | `I_EMS` | Emergency stop | **high** | none | Undefined, the pin floats |
+| 39 | `I_ENERGIZE` | Start/stop button | low | none | Undefined, the pin floats |
+| 35 | `I_FOR_F` | Selector in forward | high | none | Undefined, the pin floats |
+| 36 | `I_FOR_B` | Selector in reverse | high | none | Undefined, the pin floats |
 | 27 | `I_CONTROLBOARD_DETECT` | Motor control board has power | low | internal down | Reads as "has power", so the direction relays do not switch |
 | 33 | `I_SPINDLE_PULSE` | Hall sensor | low | internal up | Speed reads 0 |
 | 22 | `I_LIGHT` | Light | low | internal up | Light off |
 | 2 | `I_BACKLIGHT` | Backlight | high | internal down | Backlight off |
 | 23 | `I_LUBE` | Lubrication | low | internal up | Lubrication off |
 
-The ESP32 has no internal pull resistors on GPIO34, 35, 36 and 39. They need external ones, and the vendor's schematic does not show any. Without them these inputs float.
+The ESP32 has no internal pull resistors on GPIO34, 35, 36 and 39. There are no external ones either: each switch connects its pin to either 3.3 V or GND. So these inputs are only defined as long as the wiring is intact. The hardware emergency stop does not depend on GPIO34.
 
 A new level is accepted after 50 ms, except for the emergency stop (20 ms on, 150 ms off) and the button (20 ms pressed, 50 ms released). All times are at the top of [`controller.h`](src/controller/controller.h).
 
@@ -274,7 +280,7 @@ The controller logs to the serial port at **115200 baud**. Each line has the tim
 
 It logs the version, the memory and the state of all inputs when it starts, and from then on every change. Logging never holds up the relays. If the serial port cannot keep up, lines are dropped and their number is logged.
 
-In the status lines, `Denergize Relay: Open` means that the discharge relay is on.
+The status is logged once per change, half a second after everything has settled. In the status lines, `Denergize Relay: Open` means that the discharge relay is on.
 
 ## Troubleshooting
 
@@ -282,8 +288,9 @@ In the status lines, `Denergize Relay: Open` means that the discharge relay is o
 |:--|:--|
 | `Engine was not energized after waiting for 10sec` | The board did not power up after a start press, or the detection on GPIO27 does not see it |
 | `Engine was not de-energized after waiting for 10sec` | The discharge relay does not switch off the board, or GPIO27 always reads low |
+| The engine does not start, and `Engine was not energized` follows | Look at the length of the press in `Start/stop button released after`. The controller notices 20 ms, the motor control board can need more. If long presses do not help either, switch main power off and on |
 | `Engine lost power without a stop request` | Overload, or the motor control board switched itself off. Can be followed by a normal start |
-| `Start/stop button ignored` | Main power is off (GPIO4 is high), or the press came within 250 ms of the start |
+| `Start/stop button ignored` | The rest of the line has the reason: main power is off (GPIO4 is high), or the engine is just being stopped. Wait 0.5 s before you start again |
 | The direction does not change | Switch off the engine. If the motor symbol stays green, check the detection on GPIO27 |
 | The display stays on the emergency screen | GPIO34 is high. Check the emergency stop and its wiring |
 | The speed stays at 0 | Check the Hall sensor, the distance to the magnet and GPIO33. It must go low once per revolution |
@@ -311,11 +318,11 @@ In the status lines, `Denergize Relay: Open` means that the discharge relay is o
 These points are open until they were checked on the lathe or the schematics are added:
 
 - [ ] The changes that were made to the T-Relay board
-- [ ] The full wiring: relay contacts, supply, external pull resistors, and how the voltage detection is connected to the motor control board
+- [ ] The full wiring: relay contacts, supply, and how the voltage detection is connected to the motor control board
 - [ ] Whether the wires that carry signals from the motor control board are isolated from mains
-- [ ] What GPIO34 reads if the wire of the emergency stop signal breaks: high (shutdown) or low (normal operation)
 - [ ] Whether a change to neutral should stop a running spindle. Today it does not
-- [ ] Whether the real motor control board behaves like the simulated one: the button powers it up directly, and the discharge relay switches it off in about 30 ms
+- [ ] Whether the real motor control board behaves like the simulated one: the button powers it up directly, and the discharge relay switches it off in about 30 ms. With the motor disconnected, it took up to about 0.5 s on the lathe
+- [ ] Why the motor control board can stop reacting to the button after many fast presses, until main power is switched off and on
 
 ## License
 

@@ -27,6 +27,13 @@ Lathe::Lathe(const Settings& settings)
   set_backlight(settings.backlight);
   set_lube(settings.lube);
 
+  if(settings.engine_on)
+  {
+    board.is_hot = true;
+    sim.set_pin(I_CONTROLBOARD_DETECT, LOW);
+    sim.set_pin(O_SPINDLE_OFF, LOW);        // the reset has dropped the relays under load, nothing can prevent that
+  }
+
   sim.on_ms = [this] { update_board(); };
   sim.on_pin = [this](int pin, bool level) { check_relay(pin, level); };
   sim.on_step = [this] { update_spindle(); };
@@ -157,5 +164,11 @@ bool Lathe::shows_warning() const { return panel.shows(warning_pending_engine, w
 bool Lathe::shows_emergency() const { return panel.shows(ems, 0, 0, SpiPanel::WIDTH, SpiPanel::HEIGHT); }
 int Lathe::shown_rpm() const { return panel.rpm(); }
 bool Lathe::has_logged(const std::string& text) const { return Serial.output.find(text) != std::string::npos; }
+int Lathe::count_logged(const std::string& text) const
+{
+  int count = 0;
+  for(size_t at = Serial.output.find(text); at != std::string::npos; at = Serial.output.find(text, at + 1)) count++;
+  return count;
+}
 void Lathe::clear_log() { Serial.clear(); }
 #pragma endregion

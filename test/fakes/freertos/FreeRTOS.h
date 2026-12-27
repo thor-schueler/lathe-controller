@@ -12,6 +12,7 @@ typedef uint32_t TickType_t;
 #define pdTRUE 1
 #define portMAX_DELAY 0xffffffffu
 #define pdMS_TO_TICKS(ms) (ms)
+#define pdTICKS_TO_MS(ticks) (ticks)
 #define configMAX_PRIORITIES 25
 
 // The simulator only ever runs one task or interrupt at a time, so critical sections have nothing to do.
