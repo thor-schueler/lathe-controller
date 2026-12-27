@@ -18,8 +18,15 @@ file(DOWNLOAD
 set(FIRMWARE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 file(GLOB_RECURSE FIRMWARE_SOURCES CONFIGURE_DEPENDS ${FIRMWARE_DIR}/src/*.cpp)
 
+# build_number.py writes this file for the firmware. The tests do not depend on what is in it.
+file(CONFIGURE OUTPUT generated/version_build.h CONTENT "#pragma once
+#define FW_GIT_BUILD_NUMBER 7
+#define FW_GIT_BUILD_COMMIT \"abc1234\"
+")
+
 add_executable(firmware_tests
   ${FIRMWARE_DIR}/main.cpp
+  ${FIRMWARE_DIR}/version.cpp
   ${FIRMWARE_SOURCES}
   fakes/fakes.cpp
   fakes/spi_panel.cpp
@@ -32,7 +39,7 @@ add_executable(firmware_tests
   tests/test_rpm.cpp
   tests/test_display.cpp
   tests/test_logger.cpp)
-target_include_directories(firmware_tests PRIVATE fakes ${CMAKE_BINARY_DIR}/doctest ${CMAKE_CURRENT_SOURCE_DIR} ${FIRMWARE_DIR})
+target_include_directories(firmware_tests PRIVATE fakes ${CMAKE_BINARY_DIR}/doctest ${CMAKE_BINARY_DIR}/generated ${CMAKE_CURRENT_SOURCE_DIR} ${FIRMWARE_DIR})
 
 find_package(Threads REQUIRED)
 target_link_libraries(firmware_tests PRIVATE Threads::Threads)
@@ -51,3 +58,8 @@ foreach(suite "start and stop" "direction relays" "emergency stop" "rpm" "displa
     TIMEOUT 300
     FAIL_REGULAR_EXPRESSION "test cases: +0 ")   # the suite was renamed
 endforeach()
+
+# The two scripts for the version numbers
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME "version scripts" COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_version_scripts.py)
+set_tests_properties("version scripts" PROPERTIES TIMEOUT 120)

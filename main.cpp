@@ -18,10 +18,9 @@
 #include <string.h>
 #include <time.h>
 
+#include "version.h"
 #include "src/logging/SerialLogger.h"
 #include "src/controller/controller.h"
-
-#define VERSION "0.99.00"
 
 #ifdef SET_LOOP_TASK_STACK_SIZE
 SET_LOOP_TASK_STACK_SIZE(16384);
@@ -45,7 +44,7 @@ void setup()
   //
   Logger.SetSpeed(BAUD_RATE);
 
-  Logger.Info_f(F("Copyright 2025, Thor Schueler, Firmware Version: %s"), VERSION);
+  Logger.Info_f(F("Copyright 2025, Thor Schueler, Firmware Version: %d.%d.%d.%d+%s"), FW_VERSION_MAJOR, FW_VERSION_MINOR, FW_VERSION_PATCH, (int)FW_BUILD_NUMBER, FW_BUILD_COMMIT);
   Logger.Info_f(F("Loop task stack size: %i"), getArduinoLoopTaskStackSize());
   Logger.Info_f(F("Loop task stack high water mark: %i"), uxTaskGetStackHighWaterMark(NULL));
   Logger.Info_f(F("Total heap: %d"), ESP.getHeapSize()); 
