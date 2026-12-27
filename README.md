@@ -143,7 +143,7 @@ The sensor gives one pulse per revolution. A pulse counts if the signal is low f
 | Spray can, sunrise, light bulb | Lubrication, backlight, light |
 | Red area on the left | A direction change is waiting. Switch off the engine to carry it out |
 
-Green means on, yellow means off. The controller only shows lubrication, backlight and light, it does not switch them. "Backlight" is an LED strip on the lathe, the display itself is always lit. Lubrication shows green both in On and in Auto.
+Green means on, yellow means off. The controller only shows lubrication, backlight and light, it does not switch them. "Backlight" is an LED strip on the lathe, the display itself is always lit. Lubrication shows green both in On and in Auto, but Auto is not wired yet, see [Inputs and display](docs/electrical/README.md#inputs-and-display).
 
 To change the direction, press the start/stop button to stop the engine, turn the selector, and start again. If you turn the selector first, the warning appears and the change happens after the stop.
 

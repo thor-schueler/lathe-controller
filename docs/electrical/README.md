@@ -207,11 +207,14 @@ GPIO34, 35, 36 and 39 have no pull resistors. Their switches connect them to eit
 
 **Light:** the second pole of the light switch connects 5 V to the wire W in one position and to Y in the other. The third wire, G, is GND.
 
-**Backlight:** a switch with two poles. One switches the 12 V LED strip, the other GPIO2. The ESP32 must see a low level on GPIO2 when it goes into upload mode, so **the firmware cannot be uploaded while the backlight is on**.
+**Backlight:** a switch with two poles. One switches the +12 V side of the LED strip, the other connects GPIO2 to 3.3 V. The ESP32 must see a low level on GPIO2 when it goes into upload mode, so **the firmware cannot be uploaded while the backlight is on**.
 
-**Lubrication:** a switch with two poles and the positions On, Off and Auto. One pole operates the solenoid, the other pulls GPIO23 low in On and in Auto. The display therefore shows the same for both.
+**Lubrication:** a switch with two poles and the positions On, Off and Auto. One pole feeds the 12 V solenoid, whose other side is at GND. The other pole pulls GPIO23 low in On and in Auto, so the display shows the same for both.
 
-**Supplies:** the 12 V supply powers the relay board and the LED strip. The 5 V supply powers the light and the Hall sensor. The GND of both supplies is the ESP32 GND. Both supplies must be isolated from mains.
+* **On** connects the solenoid to +12 V.
+* **Auto** is planned, but not wired yet. It will switch the solenoid on while the spindle is running. Until then the solenoid stays off in Auto, although the display shows lubrication as on.
+
+**Supplies:** the 12 V supply powers the relay board, the LED strip and the solenoid. The 5 V supply powers the light and the Hall sensor. The GND of both supplies is the ESP32 GND. Both supplies must be isolated from mains.
 
 | Display | CLK | CS | DC (DS in the notes) | DIN / MOSI | BL | RST |
 |:--|:--|:--|:--|:--|:--|:--|
