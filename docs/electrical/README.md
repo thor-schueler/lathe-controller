@@ -5,35 +5,38 @@ This page explains how the ESP32 relay board, the motor control board, the switc
 > [!CAUTION]
 > **The whole motor control board is connected to mains, including its 12 V side and its "GND".** That covers the speed potentiometer (P1 to P3), the cover switch and the wires to terminals 6 and 7. **Never connect GND of the motor control board to GND of the ESP32.** There are about 85 V between them. A resistor divider between the two boards destroyed the op amps on the motor control board. The only permitted connection is the [optocoupler](#power-detection).
 
-Contents: [Source documents](#source-documents) · [Three voltage domains](#three-voltage-domains) · [Mains, start and stop](#mains-start-and-stop) · [Direction relays](#direction-relays) · [Power detection](#power-detection) · [Inputs and display](#inputs-and-display) · [Protective earth](#protective-earth) · [Inside the control box](#inside-the-control-box) · [Working on the wiring](#working-on-the-wiring) · [Open questions](#open-questions)
+Contents: [Source documents](#source-documents) · [Wiring diagram](#wiring-diagram) · [Three voltage domains](#three-voltage-domains) · [Mains, start and stop](#mains-start-and-stop) · [Direction relays](#direction-relays) · [Power detection](#power-detection) · [Inputs and display](#inputs-and-display) · [Relay board](#relay-board) · [Protective earth](#protective-earth) · [Inside the control box](#inside-the-control-box) · [Working on the wiring](#working-on-the-wiring) · [Known limitation](#known-limitation-the-board-stops-reacting-after-many-fast-presses)
 
 ## Source documents
 
 | Document | Content | Note |
 |:--|:--|:--|
 | [Service manual](044991-ServiceManual.pdf) | Theory and schematics of the SIEG FC350BJ/110V motor control board | Written by John Gerling (2009) for a mini mill with this board |
-| [Lathe control wiring](Lathe%20control%20wiring.jpg) | How everything in the control box is connected | The original drawing, **outdated in three places**. Use the [annotated copy](#annotated-wiring-drawing) |
+| [Lathe control wiring](Lathe%20control%20wiring.jpg) | How everything in the control box is connected | For reference only, use the [wiring diagram](#wiring-diagram) instead. The drawing is older than the optocoupler: it still has a resistor divider and a link from P3 to GND, which **destroyed the motor control board**. It also shows the 6 to 7 loop on NO of the discharge relay, but it is on NC. R1 to R4 in it are K1 to K4 |
 | [Pin assignments](Lathe%20Controller%20Pin%20Assignments.jpg) | GPIO pins, switch contacts and wire colours | Matches the firmware |
 | [Power detection](Lathe%20motor%20board%20power%20detection.jpg) | The optocoupler circuit | Replaces the divider at "B" in the wiring drawing |
 | [Inline assembly](Power%20detection%20online%20assembly.jpg) | The optocoupler built into a cable | The numbers of pins 3 and 4 are swapped in the drawing, see [Cable](#cable) |
 | Photos: [relay board](photo-relay-board.jpg), [control box](photo-control-box.jpg), [protective earth](photo-protective-earth.jpg) | The wiring as built, August 2025 | |
 
-The diagrams on this page are redrawn from these documents. Where the documents disagree with each other or with the firmware, the text says so.
+The diagrams on this page are redrawn from these documents, and corrected to match the lathe as it is built.
 
-### Annotated wiring drawing
+## Wiring diagram
 
-![Wiring drawing with three corrections](lathe-control-wiring-annotated.jpg)
+![Complete wiring of the control box](wiring.svg)
 
-1. **The link from P3 to GND is removed.** It belonged to the original design, together with the divider, and destroyed the motor control board. Never add it again.
-2. **The divider (90k and 30k) is removed.** "B" now comes from the [optocoupler](#power-detection).
-3. **The 6 to 7 loop is on the NC contact of R4**, not on NO. The [photo of the relay board](#direction-relays) confirms it. See [Contact of R4](#contact-of-r4).
+This is the wiring as built. The following sections explain each part.
+
+* Each box is one switch or relay with all its contacts. A dashed line connects the contacts that move together.
+* The power switch, the emergency stop and the start/stop button have one pole for mains (red) and one for the signal to the ESP32 (blue).
+* The direction selector is one rotary switch with three positions and two gangs. In neutral, both gangs are at GND. In forward, one gang puts 3.3 V on GPIO35, in reverse the other puts 3.3 V on GPIO36.
+* The dashed orange line marks the isolation. Only switches, relays and the optocoupler reach across it, and none of them connects the two sides.
 
 ## Three voltage domains
 
 | Domain | Where | Reference |
 |:--|:--|:--|
-| Mains and motor | L and N, terminals 1 to 5, relay contacts R1 to R3, motor | Mains |
-| Low voltage of the motor control board | P1 to P3, terminals 6 and 7, potentiometer, cover switch, relay contact R4 | "GND" of that board. **Connected to mains** |
+| Mains and motor | L and N, terminals 1 to 5, relay contacts K1 to K3, motor | Mains |
+| Low voltage of the motor control board | P1 to P3, terminals 6 and 7, potentiometer, cover switch, relay contact K4 | "GND" of that board. **Connected to mains** |
 | Controller | 12 V and 5 V supplies, ESP32, display, light, Hall sensor, signal contacts of the switches | ESP32 GND |
 
 ### Why the two GNDs differ
@@ -60,13 +63,13 @@ Keep the wires of the domains apart, and use insulation that is rated for mains 
 
 | Terminal | Name in the manual | Connected to |
 |:--|:--|:--|
-| 1 | Motor Neg | Direction relays: R1 NO and R2 NC |
-| 2 | Motor Pos | Direction relays: R1 NC and R2 NO |
+| 1 | Motor Neg | Direction relays: K1 NO and K2 NC |
+| 2 | Motor Pos | Direction relays: K1 NC and K2 NO |
 | 3 | AC neutral, pot switch | N |
-| 4 | AC | L, through the power switch, the emergency stop (NC) and F |
+| 4 | AC | L, through the power switch, the emergency stop (NC) and the fuse |
 | 5 | Pot switch | Start/stop button (NO), whose other side is N |
-| 6 | Motor switch | Relay R4, common contact |
-| 7 | Motor switch, +15 V | Cover switch, then relay R4 |
+| 6 | Motor switch | Relay K4, common contact |
+| 7 | Motor switch, +15 V | Cover switch, then relay K4 |
 | P1 | Speed, +12 V | Potentiometer, and the optocoupler through 1 kΩ |
 | P2 | Speed, wiper | Potentiometer |
 | P3 | Speed, board GND | Potentiometer, and the optocoupler |
@@ -80,25 +83,27 @@ Keep the wires of the domains apart, and use insulation that is rated for mains 
 
 This is why the firmware cannot prevent a start, and why a very short press may not start the engine: the board needs time to charge its capacitors and to pull in RL2.
 
+**Starting at the set speed is deliberate.** The original machine only started after the speed was turned down to 0 each time, which was very annoying in use. Removing that interlock was one of the goals of this project: the button starts the spindle at the speed that is set.
+
 > [!WARNING]
-> The button no longer checks the speed setting. As drawn, the original interlock is gone, so the spindle can start at whatever speed the potentiometer is set to. Turn it down before you start.
+> The spindle can therefore start at full speed. Check the speed setting before you press the button.
 
 ### Stop
 
 Whatever opens the loop from 7 to 6 switches the board off, because RL1 and RL2 drop out:
 
-* **Relay R4** (GPIO21, `O_ENGINE_DISCHARGE`), when the controller stops the engine. The firmware calls it the discharge relay, but it does not discharge anything, it opens this loop.
+* **Relay K4** (GPIO21, `O_ENGINE_DISCHARGE`), when the controller stops the engine. The firmware calls it the discharge relay, but it does not discharge anything, it opens this loop.
 * **The cover switch**, when the cover is opened. The controller gets no signal for that. It only sees that the power is gone, and logs `Engine lost power without a stop request`.
 * **RL3 on the board**, when it detects an overload.
 
-While the button is held, terminal 5 stays connected to N. RL1 is open, but the board still has power and would switch on again. For this reason the firmware keeps R4 active until the button was released.
+While the button is held, terminal 5 stays connected to N. RL1 is open, but the board still has power and would switch on again. For this reason the firmware keeps K4 active until the button was released.
 
-### Contact of R4
+### Contact of K4
 
 | | Loop is on | Relay off, or controller without power | To stop the engine, the firmware must |
 |:--|:--|:--|:--|
-| **As built** | NC | Loop closed. The motor control board can start and stay on | switch R4 **on**, which it does |
-| **Original intent**, as in the drawing | NO | Loop open. The motor control board cannot stay on | switch R4 **off**, which it does **not** do today |
+| **As built** | NC | Loop closed. The motor control board can start and stay on | switch K4 **on**, which it does |
+| **Original intent**, as in the drawing | NO | Loop open. The motor control board cannot stay on | switch K4 **off**, which it does **not** do today |
 
 The original intent is the safer design: without the controller, the engine could not run. As built, the start button works even if the controller has no power, and then only the emergency stop, the power switch and the cover switch stop the engine.
 
@@ -116,33 +121,35 @@ Both are in series in the L wire to terminal 4. The emergency stop therefore cut
 
 ![Direction relays](direction-relays.svg)
 
-| Relay in the drawing | GPIO | Name in the code | Relay on the board | Contacts used |
-|:--|:--|:--|:--|:--|
-| R1 | 19 | `O_SPINDLE_DIRECTION_SWITCH_A` | K1 | C, NO, NC |
-| R2 | 18 | `O_SPINDLE_DIRECTION_SWITCH_B` | K2 | C, NO, NC |
-| R3 | 5 | `O_SPINDLE_OFF` | K3 | C, NO |
-| R4 | 21 | `O_ENGINE_DISCHARGE` | K4 | C, NC, see [Contact of R4](#contact-of-r4) |
+| Relay | GPIO | Name in the code | Contacts used |
+|:--|:--|:--|:--|
+| K1 | 19 | `O_SPINDLE_DIRECTION_SWITCH_A` | C, NO, NC |
+| K2 | 18 | `O_SPINDLE_DIRECTION_SWITCH_B` | C, NO, NC |
+| K3 | 5 | `O_SPINDLE_OFF` | C, NO |
+| K4 | 21 | `O_ENGINE_DISCHARGE` | C, NC, see [Contact of K4](#contact-of-k4) |
 
-> [!NOTE]
-> The photo shows that R1 to R4 in the drawing are K1 to K4 on the board. The GPIO numbers follow from what the firmware does with each relay. They **differ from the [pin map of the vendor](https://github.com/Xinyuan-LilyGO/LilyGo-T-Relay/blob/main/image/T-Relay-en.jpg)**, which has K1 to K4 on GPIO21, 19, 18 and 5. Do not wire a new, unmodified board by the K numbers in this table. Go by the GPIO number.
+The GPIO numbers follow from what the firmware does with each relay. They differ from the vendor's schematic, see [Relay board](#relay-board).
 
 ![Terminals of the relay board with all wires](photo-relay-board.jpg)
 
 In the photo, the black wires at K1 and K2 come from terminal 1 and the red ones from terminal 2, as the drawing requires.
 
-| Selector | R1 | R2 | R3 | M− | M+ |
+| Selector | K1 | K2 | K3 | M− | M+ |
 |:--|:--|:--|:--|:--|:--|
 | Forward | off | off | **on** | Terminal 2 | Terminal 1 |
 | Reverse | **on** | **on** | **on** | Terminal 1 | Terminal 2 |
 | Neutral | off | off | off | Terminal 2 | Disconnected |
 
-* If only one of R1 and R2 switches, both motor wires are on the same terminal. The motor stops, and the board is not shorted.
-* In forward, M+ is on the *negative* terminal 1. That is how the drawing shows it. The photo has a red wire at the common contact of K1 (M−) and a black one at K3 (M+). So by colour, red is positive in forward, and only the labels M+ and M− are the other way round.
-* After a reset all relays are off. R3 disconnects the motor, but the board stays on.
+* If only one of K1 and K2 switches, both motor wires are on the same terminal. The motor stops, and the board is not shorted.
+* In forward, M+ is on the *negative* terminal 1. The photo has a red wire at the common contact of K1 (M−) and a black one at K3 (M+). So by colour, red is positive in forward, and only the labels M+ and M− are the other way round.
+* After a reset all relays are off. K3 disconnects the motor, but the board stays on.
 
 **The relays must not switch under load.** The motor voltage is rectified mains, with peaks of about 170 V. The relays on the board are marked 10 A at 24 V DC. An arc at a much higher DC voltage may not go out, and can weld or burn the contacts. This is why the firmware waits until the board has no power, and why the power detection has to be reliable.
 
 ## Power detection
+
+> [!CAUTION]
+> **The two GNDs must never be connected, not even for a moment and not through a resistor.** "GND" of the motor control board (P3) carries mains voltage against the ESP32 GND. A connection causes **catastrophic damage**: it has already destroyed the op amps of one motor control board. It can also destroy the ESP32 and put mains voltage on everything that is connected to it, including a computer on its USB port. The optocoupler is what keeps the two sides apart. Do not replace it with a divider, a level shifter or a shared GND wire.
 
 The firmware has to know whether the motor control board has power. P1 has 12 V as long as the board is on, so that is what it checks, through a PC817 optocoupler.
 
@@ -192,24 +199,50 @@ The signal contacts connect each pin to ESP32 GND or 3.3 V. The colours are copi
 | 35 | Selector, forward | C2 to the pin, NC2 to GND, NO2 to 3.3 V | high | bl1 |
 | 22 | Light ("A" in the drawing) | First pole of the light switch, to GND in both on positions | low | bl2 |
 | 27 | Power detection ("B" in the drawing) | [Optocoupler](#power-detection) | low | y2 |
-| 33 | Hall sensor | Sensor output. The sensor runs on 5 V | low | y |
-| 2 | Backlight switch | Not in the drawings | high | |
-| 23 | Lubrication | Not in the drawings | low | |
+| 33 | Hall sensor | Open collector output, pulled up to 3.3 V inside the ESP32. The sensor runs on 5 V | low | y |
+| 2 | Backlight switch | One pole, to 3.3 V when on | high | |
+| 23 | Lubrication switch | One pole, to GND in On and in Auto | low | |
 
 GPIO34, 35, 36 and 39 have no pull resistors. Their switches connect them to either GND or 3.3 V, so they float only while a contact moves or if a wire breaks.
 
 **Light:** the second pole of the light switch connects 5 V to the wire W in one position and to Y in the other. The third wire, G, is GND.
 
-**Supplies:** the 12 V supply powers the relay board. The 5 V supply powers the light, and the Hall sensor also runs on 5 V. The GND of both supplies is the ESP32 GND. Both supplies must be isolated from mains.
+**Backlight:** a switch with two poles. One switches the 12 V LED strip, the other GPIO2. The ESP32 must see a low level on GPIO2 when it goes into upload mode, so **the firmware cannot be uploaded while the backlight is on**.
+
+**Lubrication:** a switch with two poles and the positions On, Off and Auto. One pole operates the solenoid, the other pulls GPIO23 low in On and in Auto. The display therefore shows the same for both.
+
+**Supplies:** the 12 V supply powers the relay board and the LED strip. The 5 V supply powers the light and the Hall sensor. The GND of both supplies is the ESP32 GND. Both supplies must be isolated from mains.
 
 | Display | CLK | CS | DC (DS in the notes) | DIN / MOSI | BL | RST |
 |:--|:--|:--|:--|:--|:--|:--|
 | GPIO | 14 | 15 | 12 | 13 | 32 | 26 |
 | Colour | bl | r | g | b | y | bl |
 
+## Relay board
+
+The controller is a [LilyGo T-Relay](https://github.com/Xinyuan-LilyGO/LilyGo-T-Relay) with an ESP32 and four relays. These pins are used, checked against the [vendor's schematic](https://github.com/Xinyuan-LilyGO/LilyGo-T-Relay/blob/main/Schematic/T_Relay4_ESP32.pdf) of July 2021:
+
+| Pins of header P5 | GPIO | Pins of header P5 | GPIO |
+|:--|:--|:--|:--|
+| 1, 3 | GND | 2, 4 | 3.3 V |
+| 5 | 14, display CLK | 6 | 2, backlight switch |
+| 7 | 15, display CS | 8 | 4, power switch |
+| 9 | 12, display DC | 10 | 33, Hall sensor |
+| 11 | 32, display LED | 12 | not connected |
+| 13 | 35, selector forward | 14 | 34, emergency stop |
+| 15 | 39, start/stop button | 16 | 36, selector reverse |
+| 17 | 13, display MOSI | 18 | GND |
+| 19 | 26, display RESET | 20 | 27, power detection |
+| 21 | 22, light | 22 | 23, lubrication |
+
+**Every input and every display pin is on this header**, so an unmodified board can be used. GPIO5, 18, 19 and 21 are not on the header, they drive the relays on the board.
+
+> [!NOTE]
+> **Check which relay is which before you wire a new board.** On this lathe, K1 to K4 are on GPIO19, 18, 5 and 21. In the vendor's schematic they are on GPIO21, 19, 18 and 5. Go by the GPIO number, not by the K number.
+
 ## Protective earth
 
-The hand drawing does not show it, but the photos do: green wires run from the bar marked "PE" on the lathe, and one is screwed to the metal of the control box.
+Green wires run from the bar marked "PE" on the lathe, and one is screwed to the metal of the control box.
 
 ![Bar for the protective earth, with green wires](photo-protective-earth.jpg)
 
@@ -235,13 +268,14 @@ After any change, and before you plug the lathe in again, check with an ohmmeter
 
 Then do the first test with the motor disconnected, with the checklist in [`test/README.md`](../../test/README.md#what-they-cannot-show).
 
-## Open questions
+## Known limitation: the board stops reacting after many fast presses
 
-These points are not clear from the documents. Check them on the lathe before you rely on them:
+After many fast presses of the start/stop button, the motor control board can stop reacting until main power is switched off and on. It never happened while the engine was on, and not in normal use.
 
-- [ ] **F** in the wire to terminal 4: probably the fuse, although it is drawn like a lamp. The rating is not noted
-- [ ] **Hall sensor output.** It runs on 5 V, but GPIO33 tolerates only 3.3 V. That is fine for an open collector output without a pull-up to 5 V
-- [ ] **Backlight (GPIO2) and lubrication (GPIO23)** are in the firmware, but not in the drawings
-- [ ] **Changes to the T-Relay board** are not documented. The different GPIO numbers of the relays may be one of them
-- [ ] **Version of the motor control board.** The manual describes the second generation in a mini mill. The terminals match the lathe, but parts and values can differ
-- [ ] **Board stops reacting after many fast presses**, until main power was switched off and on. The schematic does not explain it. RL3 has no contact that would hold it after an overload. Capacitors at the coils of RL1, RL2 and RL3 delay them, which could play a part. A useful test: when it happens, wait a minute with main power on. If the board then works again, it is a capacitor that has to discharge
+The likely cause is on the motor control board, not in the firmware, whose log shows every press. This is an explanation from the schematic, it was not measured:
+
+* Each press switches the ±12 V supply of the board on, and each release switches it off. The large capacitors of the supply never charge or discharge completely in between, so the op amps start from an undefined state.
+* One of them (IC3B) drives the overload relay RL3 through a diode, with a capacitor at the coil. A short wrong pulse charges the capacitor, and it keeps RL3 active.
+* While RL3 is active, the coils of RL1 and RL2 get no current, so the board cannot stay on.
+
+Switch main power off, wait a few seconds and switch it on again.
