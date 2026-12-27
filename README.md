@@ -40,7 +40,9 @@
 * **The start button does not depend on it either.** It powers up the motor control board directly. The firmware only notices that the board has power. It cannot prevent a start.
 * **Neutral does not stop a running spindle.** A change of the selector, also to neutral, only takes effect once the engine was switched off. Use the start/stop button to stop.
 * **A normal stop needs the controller.** It is the firmware that switches the discharge relay when the button is pressed. If the controller has no power or does not react, use the emergency stop.
-* **The wiring is not documented completely.** Do not wire a lathe from the tables below alone, see [To be confirmed](#to-be-confirmed).
+* **Never connect GND of the motor control board to GND of the ESP32.** The low voltage side of that board is connected to mains, with about 85 V between the two GNDs. The only connection for signals is an optocoupler, see [Power detection](docs/electrical/README.md#power-detection).
+* **The controller is live whenever the lathe is plugged in.** Its supplies are connected before the power switch and the emergency stop, so that the display always shows the state of the machine.
+* **Some points of the wiring are still open.** Read [Electrical wiring](docs/electrical/README.md) and its [open questions](docs/electrical/README.md#open-questions) before you wire a lathe.
 
 ## Features
 
@@ -63,7 +65,7 @@ flowchart LR
     ESTOP -- "signal only" --> FW
     SW["Direction selector, main power,<br/>light, backlight, lube"] --> FW
     HALL["Hall sensor on the spindle"] --> FW
-    MCB -- "has power" --> FW
+    MCB -- "has power, through an optocoupler" --> FW
     subgraph CTRL["Controller (this repository)"]
         FW["ESP32 firmware"] --> RELAY["4 relays"]
         FW --> LCD["TFT display"]
@@ -146,7 +148,9 @@ To change the direction, press the start/stop button to stop the engine, turn th
 ## Hardware
 
 > [!IMPORTANT]
-> The relay board in my lathe was modified by hand, and the full schematics are not in this repository yet. The pins below are the ones the firmware uses. Everything marked "vendor" describes the original board and may not match the modified one.
+> **[Electrical wiring](docs/electrical/README.md)** has the schematics and explains the wiring in detail: mains, start and stop, the direction relays, the isolated power detection and the inputs. Read it before you touch the wiring.
+>
+> The relay board in my lathe was modified by hand. The pins below are the ones the firmware uses. Everything marked "vendor" describes the original board and may not match the modified one.
 
 | Part | Description |
 |:--|:--|
@@ -154,18 +158,21 @@ To change the direction, press the start/stop button to stop the engine, turn th
 | Display | 240 × 320 SPI TFT with an ILI9341 controller, used in portrait |
 | Speed sensor | Hall sensor and one magnet on the spindle. The output goes low when the magnet passes |
 | Controls | Start/stop button, direction selector with forward, neutral and reverse, emergency stop, switches for main power, light, backlight and lubrication |
-| Motor control | The original motor control board of the lathe |
+| Motor control | The original motor control board of the lathe, see the [service manual](docs/electrical/044991-ServiceManual.pdf) of the SIEG FC350BJ |
+| Power detection | PC817 optocoupler between the motor control board and the ESP32 |
 
 ### Relays
 
-| GPIO | Name in the code | Relay (vendor) | Purpose |
+| GPIO | Name in the code | Relay on my board | Purpose |
 |:--|:--|:--|:--|
-| 21 | `O_ENGINE_DISCHARGE` | K1 | Discharges the motor control board, which switches it off |
-| 19 | `O_SPINDLE_DIRECTION_SWITCH_A` | K2 | Direction, on in reverse |
-| 18 | `O_SPINDLE_DIRECTION_SWITCH_B` | K3 | Direction, on in reverse |
-| 5 | `O_SPINDLE_OFF` | K4 | Common. On in forward and reverse, off in neutral |
+| 21 | `O_ENGINE_DISCHARGE` | K4 | Opens the loop between terminals 6 and 7 of the motor control board, which switches it off. The loop is on the NC contact, see [Contact of R4](docs/electrical/README.md#contact-of-r4) before you change the wiring or this output |
+| 19 | `O_SPINDLE_DIRECTION_SWITCH_A` | K1 | Direction, on in reverse |
+| 18 | `O_SPINDLE_DIRECTION_SWITCH_B` | K2 | Direction, on in reverse |
+| 5 | `O_SPINDLE_OFF` | K3 | Common. On in forward and reverse, off in neutral |
 
-All outputs are active high: high energizes the relay coil. Which contacts (NO or NC) are used is still to be documented. The ESP32 pulls GPIO5 high while it resets, so the common relay may click briefly when the controller starts. The firmware switches all relays off as its first step.
+On the vendor's board, GPIO21, 19, 18 and 5 drive K1 to K4 in this order. Mine differs, see [Direction relays](docs/electrical/README.md#direction-relays).
+
+All outputs are active high: high energizes the relay coil. The contacts are described in [Direction relays](docs/electrical/README.md#direction-relays). The ESP32 pulls GPIO5 high while it resets, so the common relay may click briefly when the controller starts. The firmware switches all relays off as its first step.
 
 ### Inputs
 
@@ -178,7 +185,7 @@ All inputs are 3.3 V. The ESP32 does not tolerate 5 V on its pins.
 | 39 | `I_ENERGIZE` | Start/stop button | low | none | Undefined, the pin floats |
 | 35 | `I_FOR_F` | Selector in forward | high | none | Undefined, the pin floats |
 | 36 | `I_FOR_B` | Selector in reverse | high | none | Undefined, the pin floats |
-| 27 | `I_CONTROLBOARD_DETECT` | Motor control board has power | low | internal down | Reads as "has power", so the direction relays do not switch |
+| 27 | `I_CONTROLBOARD_DETECT` | Motor control board has power | low | internal down, external 10 kΩ up | Signal or 3.3 V wire: reads as "has power", so the direction relays do not switch. Other wires: reads as "no power", see [What happens if it fails](docs/electrical/README.md#what-happens-if-it-fails) |
 | 33 | `I_SPINDLE_PULSE` | Hall sensor | low | internal up | Speed reads 0 |
 | 22 | `I_LIGHT` | Light | low | internal up | Light off |
 | 2 | `I_BACKLIGHT` | Backlight | high | internal down | Backlight off |
@@ -309,7 +316,7 @@ The status is logged once per change, half a second after everything has settled
 | `Engine was not energized after waiting for 10sec` | The board did not power up after a start press, or the detection on GPIO27 does not see it |
 | `Engine was not de-energized after waiting for 10sec` | The discharge relay does not switch off the board, or GPIO27 always reads low |
 | The engine does not start, and `Engine was not energized` follows | Look at the length of the press in `Start/stop button released after`. The controller notices 20 ms, the motor control board can need more. If long presses do not help either, switch main power off and on |
-| `Engine lost power without a stop request` | Overload, or the motor control board switched itself off. Can be followed by a normal start |
+| `Engine lost power without a stop request` | Overload, or the cover was opened: its switch turns off the motor control board. Can be followed by a normal start |
 | `Start/stop button ignored` | The rest of the line has the reason: main power is off (GPIO4 is high), or the engine is just being stopped. Wait 0.5 s before you start again |
 | The direction does not change | Switch off the engine. If the motor symbol stays green, check the detection on GPIO27 |
 | The display stays on the emergency screen | GPIO34 is high. Check the emergency stop and its wiring |
@@ -330,17 +337,16 @@ The status is logged once per change, half a second after everything has settled
 | [`test`](test) | Tests and the simulated lathe |
 | [`assets`](assets) | The source images of the display |
 | [`assets/docs`](assets/docs) | Screenshots used in this README |
+| [`docs/electrical`](docs/electrical/README.md) | Schematics and description of the wiring |
 | [`version.h`](version.h), [`build_number.py`](build_number.py), [`release.py`](release.py) | Version number, see [Versions and releases](#versions-and-releases) |
 | [`partitions.csv`](partitions.csv) | Partition table |
 | [`.github/workflows`](.github/workflows) | Tests and firmware build on GitHub |
 
 ## To be confirmed
 
-These points are open until they were checked on the lathe or the schematics are added:
+These points are open until they were checked on the lathe. The open points of the wiring are in [Electrical wiring](docs/electrical/README.md#open-questions).
 
 - [ ] The changes that were made to the T-Relay board
-- [ ] The full wiring: relay contacts, supply, and how the voltage detection is connected to the motor control board
-- [ ] Whether the wires that carry signals from the motor control board are isolated from mains
 - [ ] Whether a change to neutral should stop a running spindle. Today it does not
 - [ ] Whether the real motor control board behaves like the simulated one: the button powers it up directly, and the discharge relay switches it off in about 30 ms. With the motor disconnected, it took up to about 0.5 s on the lathe
 - [ ] Why the motor control board can stop reacting to the button after many fast presses, until main power is switched off and on
