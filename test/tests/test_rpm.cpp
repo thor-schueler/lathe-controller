@@ -60,6 +60,50 @@ TEST_SUITE("rpm")
     }
   }
 
+  TEST_CASE("the display counts down when the spindle is braked")
+  {
+    for(int spin_down_ms : { 700, 1000, 1500 })
+    {
+      CAPTURE(spin_down_ms);
+      Lathe lathe;
+      lathe.spindle_rpm = 1200;
+      lathe.run_ms(3000);
+      int shown = lathe.shown_rpm(), last = shown, unchanged_ms = 0;
+      for(int ms = 0; ms < spin_down_ms + 1500; ms++)
+      {
+        lathe.spindle_rpm = ms < spin_down_ms ? 1200 * (1.0 - (double)ms / spin_down_ms) : 0;
+        lathe.run_ms(1);
+        const int before = shown;
+        shown = lathe.shown_rpm();
+        unchanged_ms = shown == before ? unchanged_ms + 1 : 0;
+        if(unchanged_ms != 60) continue;              // the digits are drawn one after the other, wait for all of them
+        CHECK(shown <= last + TOLERANCE);
+        if(shown > 0) last = shown;
+      }
+      CHECK(shown == 0);
+      CHECK(last < 350);                              // the last speed before the 0
+    }
+  }
+
+  TEST_CASE("a single missed pulse hardly changes the speed")
+  {
+    Lathe lathe;
+    lathe.spindle_rpm = 1200;
+    lathe.run_ms(3000);
+    lathe.spindle_rpm = 0;                            // skips one revolution
+    lathe.run_ms(50);
+    lathe.spindle_rpm = 1200;
+    int shown = 0, unchanged_ms = 0;
+    for(int ms = 0; ms < 1000; ms++)
+    {
+      lathe.run_ms(1);
+      const int before = shown;
+      shown = lathe.shown_rpm();
+      unchanged_ms = shown == before ? unchanged_ms + 1 : 0;
+      if(unchanged_ms == 60) REQUIRE(shown > 1000);
+    }
+  }
+
   TEST_CASE("the speed is right again soon after a pause")
   {
     Lathe lathe;

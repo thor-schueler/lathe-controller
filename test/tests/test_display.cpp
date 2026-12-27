@@ -57,6 +57,24 @@ TEST_SUITE("display")
     CHECK(shows_direction(false, false, true));
   }
 
+  TEST_CASE("a change while something else is drawn is not lost")
+  {
+    // the board loses its voltage at any time while the change of the main power is drawn
+    for(int delay_ms = 0; delay_ms <= 250; delay_ms += 3)
+    {
+      CAPTURE(delay_ms);
+      Lathe lathe;
+      lathe.start();
+      lathe.board.is_stuck = true;
+      lathe.set_main_power(false);
+      lathe.run_ms(delay_ms);
+      lathe.board.is_hot = false;
+      lathe.run_ms(1000);
+      CHECK(shows_power(false));
+      CHECK(lathe.shows_engine(false));
+    }
+  }
+
   TEST_CASE("everything is shown again after an emergency stop")
   {
     Lathe lathe;

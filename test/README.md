@@ -52,6 +52,7 @@ The Arduino build only compiles the main folder and `src`, so nothing in here en
 Real electrical noise, the timing of the real relays, the wiring, whether the firmware is fast enough, and problems when tasks interrupt each other. Check this on the lathe before each release, first with the motor disconnected:
 
 - [ ] No relay clicks while the controller starts, apart from the common relay
+- [ ] Switching off the main power while the engine is on shows both symbols in yellow, also after 10 tries
 - [ ] Short taps and long presses of the button both start and stop the engine
 - [ ] Changing the direction while the engine is energized shows the warning, and the relays only move after it was stopped
 - [ ] The emergency stop shuts down the engine, which stays off after the release and can then be started again

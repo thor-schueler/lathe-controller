@@ -21,10 +21,11 @@ extern "C" {
 #define BUTTON_PRESS_SAMPLES 4      // 20ms, start/stop button press
 #define BUTTON_RELEASE_SAMPLES 10   // 50ms, start/stop button release
 
-#define HOT_LOCKOUT_MS 250          // Presses beginning this soon after the board powers up are considered noise
+#define RESTART_LOCKOUT_MS 500      // Keep the engine off this long after a stop, so a double tap cannot start it again
 #define COLD_SETTLE_MS 250          // Board must be without voltage this long before direction relays may move
 #define ENGINE_TIMEOUT_MS 10000     // Max time to wait for the control board to power up or down
 #define EMS_RELAY_DELAY_MS 1000     // Delay between discharging the engine and opening the common relay
+#define STATUS_DELAY_MS 500         // Log the status once nothing has changed for this long
 
 #define I_MAIN_POWER 4
 #define I_EMS 34
@@ -68,6 +69,7 @@ extern "C" {
 #define RPM_SMOOTHING_ALPHA 1.0 // Smoothing factor for RPM curve, should be between 0 and 1, closer to 0 will
                                 // give smoother RPM evolution, closer to 1 will be more responsive but
                                 // also more jittery 
+#define RPM_CHANGE_FACTOR 1.1   // How much the last two revolutions must differ from the average to be used instead of it
 #define MIN_RPM_DELTA 10        // Minimum change to update display
 #define RPM_CALCULATION_INTERVAL 10
 #define DISPLAY_REFRESH 100
@@ -255,9 +257,12 @@ class Controller
         DebouncedInput _in_energize {BUTTON_RELEASE_SAMPLES, BUTTON_PRESS_SAMPLES};
         EngineAction _engine_action = EngineAction::None;
         TickType_t _action_since = 0;       // when _engine_action was started
-        TickType_t _hot_since = 0;          // when the control board was last found to be powered up
+        TickType_t _stopping_since = 0;     // when the board last had voltage, or the button was last down, during a stop
         TickType_t _cold_since = 0;         // when voltage was last seen on the control board
         TickType_t _ems_since = 0;          // when the emergency shutdown began
+        TickType_t _press_since = 0;        // when the current button press began
+        TickType_t _status_since = 0;       // when something last changed that is part of the status
+        bool _is_status_due = false;        // true if the status is to be logged once nothing changes anymore
         bool _press_is_stop = false;        // true if the current button press is a request to stop
     
         SemaphoreHandle_t _display_mutex;       

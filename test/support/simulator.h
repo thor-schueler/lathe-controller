@@ -12,9 +12,10 @@ struct SimulatedTask;
 /**
  * @brief Simulates the parts of the ESP32 the firmware uses: time, pins, tasks and hardware timers.
  * @details Time only passes when a test calls run_ms() or run_us(), or when setup() calls delay(). The tasks of
- * the firmware take turns: a task runs until it calls vTaskDelay(), and its code takes no time at all. So every run
- * gives the same result, and an hour of simulated time takes seconds. It also means that problems that only occur
- * when tasks interrupt each other, or when code is slow, do not show up here.
+ * the firmware take turns: a task runs until it calls vTaskDelay() or sends something to the display. Only sending
+ * takes time, as long as on the real SPI bus, other code takes none. So every run gives the same result, and an hour of
+ * simulated time takes seconds. It also means that other problems that only occur when tasks interrupt each other, or
+ * when code is slow, do not show up here.
  */
 class Simulator
 {

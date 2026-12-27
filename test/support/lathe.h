@@ -29,6 +29,7 @@ public:
     bool light = false;
     bool backlight = false;
     bool lube = false;
+    bool engine_on = false;                 // only the controller was reset, while the engine was running
   };
 
   /**
@@ -85,6 +86,7 @@ public:
    * @brief True if the text was logged since the last clear_log()
    */
   bool has_logged(const std::string& text) const;
+  int count_logged(const std::string& text) const;
   void clear_log();
 
   MotorBoard board;
