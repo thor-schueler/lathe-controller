@@ -4,6 +4,7 @@
     "programmer": "esptool",
     "output": "./build",
     "__prebuild": "@if exist .build (rd /s /q .build)",
+    "prebuild": "python.exe ./build_number.py",
     "postbuild": " ",
     "buildPreferences": [
         [

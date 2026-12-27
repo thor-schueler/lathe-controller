@@ -29,7 +29,7 @@
 ---
 
 > [!NOTE]
-> **Status:** the version is 0.99.00. The changes since the release [v0.99.0](https://github.com/thor-schueler/lathe-controller/releases/tag/v0.99.0) are being tested on the lathe. Run the [checklist](test/README.md#what-they-cannot-show) with the motor disconnected before you use a build of `master`.
+> **Status:** the version is 0.99.0. The changes since the release [v0.99.0](https://github.com/thor-schueler/lathe-controller/releases/tag/v0.99.0) are being tested on the lathe. Run the [checklist](test/README.md#what-they-cannot-show) with the motor disconnected before you use a build of `master`.
 
 ## Safety
 
@@ -221,11 +221,12 @@ The firmware is an Arduino sketch. `lathe-controller.ino` is an empty stub, the 
 | Board package | [ESP32 Arduino core](https://github.com/espressif/arduino-esp32) **3.3.8**, board *ESP32 Dev Module* (`esp32:esp32:esp32`) |
 | Libraries | None besides the ones in the core |
 | Partition table | [`partitions.csv`](partitions.csv), with 2 MB for the application |
+| Python | 3, for the build number |
 | Folder name | `lathe-controller`, the same as the `.ino` file |
 
 ### Visual Studio Code
 
-[`.vscode/arduino.json`](.vscode/arduino.json) has the board settings for the Arduino extension. Change `port` to the serial port of your adapter.
+[`.vscode/arduino.json`](.vscode/arduino.json) has the board settings for the Arduino extension, and works out the build number before each build. For that, `python.exe` must be found. Change `port` to the serial port of your adapter.
 
 ### Arduino CLI
 
@@ -238,10 +239,11 @@ arduino-cli core update-index
 arduino-cli core install esp32:esp32@3.3.8
 ```
 
-Then compile and upload. Replace `COM3` with your port:
+Then compile and upload. `build_number.py` works out the build number, so run it before every build. It needs a full git clone. Replace `COM3` with your port:
 
 ```
 git clone https://github.com/thor-schueler/lathe-controller.git
+python3 lathe-controller/build_number.py
 arduino-cli compile --fqbn esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=custom --build-property upload.maximum_size=2097152 lathe-controller
 arduino-cli upload --fqbn esp32:esp32:esp32:PSRAM=enabled,PartitionScheme=custom -p COM3 lathe-controller
 ```
@@ -260,7 +262,7 @@ esptool --chip esp32 --port COM3 write-flash 0x0 lathe-controller.ino.merged.bin
 
 ### Tests
 
-The firmware can be tested on a PC, without an ESP32 or a lathe. You need CMake and a C++20 compiler:
+The firmware can be tested on a PC, without an ESP32 or a lathe. You need CMake, Python 3 and a C++20 compiler:
 
 ```
 cd test
@@ -268,6 +270,24 @@ cmake --workflow --preset test
 ```
 
 GitHub runs the tests on Linux and Windows and compiles the firmware for every pull request. [`test/README.md`](test/README.md) explains how it works, and has the checklist for what can only be tested on the lathe.
+
+### Versions and releases
+
+A version looks like `0.99.0.12+a1b2c3d`. It is the first line of the serial log.
+
+* `0.99.0` is the major, minor and patch version from `version.h`. Only a release changes it.
+* `12` is the build number: the number of git commits since that version was set. The commit that sets the version is build 0. Two branches can share a number, so check the commit as well.
+* `a1b2c3d` is the git commit. A `*` after it means that the build had uncommitted changes.
+
+`build_number.py` writes the build number and commit to `version_build.h`, which git ignores.
+
+`release.py` sets the version. It raises the part you name, sets the parts after it to 0 and commits `version.h` with a message such as `chore(release): 1.0.0`. It never pushes. To release through a pull request:
+
+1. Run `python release.py major` on a branch, or `minor` or `patch`. It does not create a tag there, because merging can create a different commit.
+2. Merge the pull request, update `master` and run `python release.py tag`. It tags the commit that brought the new version into `master`, such as `v1.0.0`.
+3. Push the tag with the command that it prints.
+
+To build a release, check out its tag first, such as `git checkout v1.0.0`.
 
 ## Serial log
 
@@ -310,6 +330,7 @@ The status is logged once per change, half a second after everything has settled
 | [`test`](test) | Tests and the simulated lathe |
 | [`assets`](assets) | The source images of the display |
 | [`assets/docs`](assets/docs) | Screenshots used in this README |
+| [`version.h`](version.h), [`build_number.py`](build_number.py), [`release.py`](release.py) | Version number, see [Versions and releases](#versions-and-releases) |
 | [`partitions.csv`](partitions.csv) | Partition table |
 | [`.github/workflows`](.github/workflows) | Tests and firmware build on GitHub |
 

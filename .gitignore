@@ -33,3 +33,5 @@
 
 # Build
 build/
+version_build.h
+__pycache__/

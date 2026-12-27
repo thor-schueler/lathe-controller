@@ -42,6 +42,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: lathe-controller    # the folder must have the same name as the .ino file
+          fetch-depth: 0            # the build number is a count of commits, so fetch all of them
       - uses: arduino/setup-arduino-cli@v2
         with:
           version: 1.6.1
@@ -54,6 +55,8 @@ jobs:
         run: |
           arduino-cli core update-index
           arduino-cli core install "esp32:esp32@$ESP32_CORE"
+      - name: Work out the build number
+        run: python3 lathe-controller/build_number.py
       - name: Compile       # the maximum size is the one of the app partition in partitions.csv
         run: >
           arduino-cli compile --fqbn "$BOARD"

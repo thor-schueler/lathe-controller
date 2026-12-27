@@ -4,7 +4,7 @@ These tests run the real firmware on a PC, against a simulated ESP32, display an
 
 ## Running them
 
-You need CMake 3.25 or newer and a C++20 compiler. On Windows, the *Desktop development with C++* workload of Visual Studio or of the Visual Studio Build Tools has both. Use its *Developer PowerShell*, so that `cmake` is found.
+You need CMake 3.25 or newer, Python 3 and a C++20 compiler. On Windows, the *Desktop development with C++* workload of Visual Studio or of the Visual Studio Build Tools has both. Use its *Developer PowerShell*, so that `cmake` is found.
 
 ```
 cd test
