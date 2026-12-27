@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 660" width="1120" height="660" font-family="Helvetica, Arial, sans-serif" font-size="15" role="img">
+<title>Mains, start and stop</title>
+<desc>Live runs through the power switch, the emergency stop and the fuse to terminal 4. The start button connects neutral to terminal 5, in parallel with relay RL2 on the motor control board. Each of the three switches has a second pole for its signal to the ESP32. The loop from terminal 7 to 6 runs through the cover switch and relay K4.</desc>
+<rect width="1120" height="660" fill="#ffffff"/>
+<rect x="730" y="40" width="365" height="600" rx="4" fill="#fff6f5" stroke="#b42318" stroke-width="2"/>
+<text x="1080" y="66" fill="#101828" text-anchor="end" font-size="15" font-weight="bold">Motor control board</text>
+<text x="1080" y="84" fill="#101828" text-anchor="end" font-size="13">(simplified)</text>
+<rect x="196" y="40" width="170" height="166" rx="4" fill="#fcfcfd" stroke="#98a2b3" stroke-width="2"/>
+<text x="281" y="60" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">Power switch</text>
+<rect x="386" y="40" width="184" height="166" rx="4" fill="#fcfcfd" stroke="#98a2b3" stroke-width="2"/>
+<text x="478" y="60" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">Emergency stop</text>
+<rect x="330" y="232" width="240" height="130" rx="4" fill="#fcfcfd" stroke="#98a2b3" stroke-width="2"/>
+<text x="340" y="252" fill="#101828" text-anchor="start" font-size="15" font-weight="bold">Start/stop button</text>
+<text x="22" y="105" fill="#101828" text-anchor="start" font-size="15" font-weight="bold">L</text>
+<polyline points="43,100 265,100" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="43" cy="100" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<circle cx="100" cy="100" r="4.5" fill="#b42318"/>
+<circle cx="270" cy="100" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="274,97 311,78" fill="none" stroke="#b42318" stroke-width="3"/>
+<circle cx="318" cy="100" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="326" y="122" fill="#101828" text-anchor="middle" font-size="12">NO</text>
+<polyline points="323,100 455,100" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="460" cy="100" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<circle cx="520" cy="100" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="465,98 515,98" fill="none" stroke="#b42318" stroke-width="3"/>
+<text x="526" y="122" fill="#101828" text-anchor="middle" font-size="12">NC</text>
+<polyline points="525,100 610,100" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="610" y="89" width="54" height="22" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="610,100 664,100" fill="none" stroke="#b42318" stroke-width="1.6"/>
+<text x="637" y="78" fill="#101828" text-anchor="middle" font-size="15">Fuse</text>
+<polyline points="664,100 716,100" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="716" y="86" width="28" height="28" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="730" y="105" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">4</text>
+<rect x="202" y="154" width="52" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="228.0" y="170" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">GPIO4</text>
+<polyline points="254,165 265,165" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<circle cx="270" cy="165" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<polyline points="274,162 311,143" fill="none" stroke="#175cd3" stroke-width="3"/>
+<circle cx="318" cy="165" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<polyline points="323,165 327,165" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<rect x="327" y="154" width="36" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="345.0" y="170" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">GND</text>
+<polyline points="292,90 292,150" fill="none" stroke="#667085" stroke-width="1.8" stroke-dasharray="5 4"/>
+<rect x="391" y="154" width="60" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="421.0" y="170" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">GPIO34</text>
+<polyline points="451,165 455,165" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<circle cx="460" cy="165" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<circle cx="510" cy="148" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<circle cx="510" cy="182" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<polyline points="464,167 505,181" fill="none" stroke="#175cd3" stroke-width="3"/>
+<polyline points="515,148 518,148" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<polyline points="515,182 518,182" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<rect x="516" y="137" width="52" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="542.0" y="153" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">3.3 V</text>
+<rect x="516" y="171" width="36" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="534.0" y="187" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">GND</text>
+<polyline points="485,99 485,172" fill="none" stroke="#667085" stroke-width="1.8" stroke-dasharray="5 4"/>
+<polyline points="100,100 100,230" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="30" y="230" width="140" height="56" rx="4" fill="#ffffff" stroke="#344054" stroke-width="2"/>
+<text x="100" y="254" fill="#101828" text-anchor="middle" font-size="15">12 V and 5 V</text>
+<text x="100" y="273" fill="#101828" text-anchor="middle" font-size="15">supplies</text>
+<polyline points="100,286 100,400" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="170,258 184,258" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<text x="188" y="250" fill="#175cd3" text-anchor="start" font-size="12">isolated low voltage:</text>
+<text x="188" y="266" fill="#175cd3" text-anchor="start" font-size="12">ESP32, light, Hall sensor</text>
+<text x="22" y="405" fill="#101828" text-anchor="start" font-size="15" font-weight="bold">N</text>
+<polyline points="43,400 716,400" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="43" cy="400" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<circle cx="100" cy="400" r="4.5" fill="#b42318"/>
+<rect x="716" y="386" width="28" height="28" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="730" y="405" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">3</text>
+<circle cx="540" cy="400" r="4.5" fill="#b42318"/>
+<polyline points="540,400 540,335" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="540" cy="330" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="538,325 519,290" fill="none" stroke="#b42318" stroke-width="3"/>
+<circle cx="540" cy="280" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="540,275 540,220 716,220" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="716" y="206" width="28" height="28" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="730" y="225" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">5</text>
+<circle cx="420" cy="322" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<circle cx="400" cy="290" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<circle cx="452" cy="290" r="5" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<polyline points="418,317 402,295" fill="none" stroke="#175cd3" stroke-width="3"/>
+<rect x="374.0" y="262" width="52" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="400.0" y="278" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">3.3 V</text>
+<rect x="434.0" y="262" width="36" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="452.0" y="278" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">GND</text>
+<polyline points="420,327 420,335" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<rect x="390.0" y="335" width="60" height="22" rx="4" fill="#eff4ff" stroke="#175cd3" stroke-width="2"/>
+<text x="420.0" y="351" fill="#175cd3" text-anchor="middle" font-size="12" font-weight="bold">GPIO39</text>
+<polyline points="411,306 528,306" fill="none" stroke="#667085" stroke-width="1.8" stroke-dasharray="5 4"/>
+<rect x="890" y="130" width="150" height="62" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="965" y="157" fill="#101828" text-anchor="middle" font-size="14">Transformer TR1,</text>
+<text x="965" y="176" fill="#101828" text-anchor="middle" font-size="14">bridge B1</text>
+<polyline points="744,100 965,100 965,130" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="744,220 965,220 965,192" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="820" cy="220" r="4.5" fill="#b42318"/>
+<polyline points="820,220 820,280" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="820" cy="285" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="818,290 798,332" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="820" cy="335" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="820,340 820,400 744,400" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<text x="838" y="306" fill="#101828" text-anchor="start" font-size="15">RL2 holds the board on</text>
+<text x="838" y="325" fill="#101828" text-anchor="start" font-size="15">once it has started</text>
+<rect x="716" y="466" width="28" height="28" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="730" y="485" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">7</text>
+<rect x="716" y="576" width="28" height="28" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="730" y="595" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">6</text>
+<polyline points="744,480 790,480" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<text x="798" y="485" fill="#101828" text-anchor="start" font-size="15">+15 V of the board</text>
+<polyline points="716,480 610,480" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="605" cy="480" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="600,480 550,480" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="551,475 599,475" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="545" cy="480" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="575" y="458" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">Cover switch</text>
+<text x="575" y="505" fill="#101828" text-anchor="middle" font-size="12">closed with the cover</text>
+<polyline points="540,480 400,480 400,510" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="400" cy="515" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="400,520 400,555" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="405,520 405,555" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="400" cy="560" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="400,565 400,590 716,590" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<text x="385" y="522" fill="#101828" text-anchor="end" font-size="15" font-weight="bold">Relay K4, discharge (GPIO21)</text>
+<text x="385" y="541" fill="#101828" text-anchor="end" font-size="13">opens to switch the board off</text>
+<text x="385" y="560" fill="#101828" text-anchor="end" font-size="13">NC contact</text>
+<polyline points="744,590 800,590" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="805" cy="590" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<polyline points="810,590 855,590" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="811,585 854,585" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<circle cx="860" cy="590" r="5" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="832" y="568" fill="#101828" text-anchor="middle" font-size="13">RL3</text>
+<text x="832" y="616" fill="#101828" text-anchor="middle" font-size="12">opens on overload</text>
+<polyline points="865,590 905,590" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="905" y="565" width="115" height="50" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="962" y="586" fill="#101828" text-anchor="middle" font-size="14">Coils of</text>
+<text x="962" y="604" fill="#101828" text-anchor="middle" font-size="14">RL1 and RL2</text>
+<polyline points="1020,590 1038,590" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<text x="1041" y="595" fill="#101828" text-anchor="start" font-size="14">−15 V</text>
+<text x="28" y="622" fill="#101828" text-anchor="start" font-size="13">Red: connected to mains, also the 6 to 7 loop. Blue: isolated low voltage.</text>
+<text x="28" y="641" fill="#101828" text-anchor="start" font-size="13">Dashed: contacts that move together. All contacts are drawn at rest, with the cover closed.</text>
+</svg>

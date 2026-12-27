@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 660" width="1000" height="660" font-family="Helvetica, Arial, sans-serif" font-size="15" role="img">
+<title>Power detection with an optocoupler</title>
+<desc>P1 of the motor control board feeds the LED of a PC817 through 1 kilohm, P3 is the return. On the ESP32 side the transistor pulls GPIO27 to ground against 10 kilohm to 3.3 V. The two grounds are not connected.</desc>
+<rect width="1000" height="660" fill="#ffffff"/>
+<text x="30" y="36" fill="#101828" text-anchor="start" font-size="17" font-weight="bold">Circuit</text>
+<rect x="30" y="70" width="150" height="220" rx="4" fill="#fff6f5" stroke="#b42318" stroke-width="2"/>
+<text x="105" y="95" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">Motor control</text>
+<text x="105" y="113" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">board</text>
+<rect x="152" y="134" width="36" height="32" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="170" y="155" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">P1</text>
+<rect x="152" y="184" width="36" height="32" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="170" y="205" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">P2</text>
+<rect x="152" y="234" width="36" height="32" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="170" y="255" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">P3</text>
+<text x="145" y="155" fill="#101828" text-anchor="end" font-size="15">+12 V</text>
+<text x="145" y="205" fill="#101828" text-anchor="end" font-size="13">speed</text>
+<text x="145" y="255" fill="#101828" text-anchor="end" font-size="13">board GND</text>
+<polyline points="188,150 240,150" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="240" y="138" width="80" height="24" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="280" y="128" fill="#101828" text-anchor="middle" font-size="15">1 kΩ</text>
+<polyline points="320,150 430,150" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="188,250 430,250" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="400" y="105" width="210" height="190" rx="4" fill="#f9fafb" stroke="#344054" stroke-width="2"/>
+<text x="505" y="318" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">PC817</text>
+<polyline points="400,150 450,150 450,185" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<path d="M434,185 h32 l-16,26 z" fill="#b42318"/>
+<polyline points="434,211 466,211" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="450,211 450,250 400,250" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<text x="394" y="143" fill="#101828" text-anchor="end" font-size="13">1</text>
+<text x="394" y="268" fill="#101828" text-anchor="end" font-size="13">2</text>
+<polyline points="474,190 496,190" fill="none" stroke="#344054" stroke-width="1.6"/>
+<path d="M502,190 l-8,-4 v8 z" fill="#344054"/>
+<polyline points="474,204 496,204" fill="none" stroke="#344054" stroke-width="1.6"/>
+<path d="M502,204 l-8,-4 v8 z" fill="#344054"/>
+<polyline points="550,175 550,225" fill="none" stroke="#175cd3" stroke-width="3.5"/>
+<polyline points="550,190 575,165 575,150 610,150" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<polyline points="550,210 575,235 575,250 610,250" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<path d="M575,235 l-13,-5 l8,-8 z" fill="#175cd3"/>
+<text x="616" y="143" fill="#101828" text-anchor="start" font-size="13">4</text>
+<text x="616" y="268" fill="#101828" text-anchor="start" font-size="13">3</text>
+<polyline points="610,150 840,150" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<circle cx="700" cy="150" r="4.5" fill="#175cd3"/>
+<polyline points="700,150 700,130" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<rect x="688" y="70" width="24" height="60" rx="4" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<text x="722" y="105" fill="#101828" text-anchor="start" font-size="15">10 kΩ</text>
+<polyline points="700,70 700,50 840,50" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<polyline points="610,250 840,250" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<rect x="840" y="30" width="130" height="260" rx="4" fill="#f5f9ff" stroke="#175cd3" stroke-width="2"/>
+<text x="852" y="55" fill="#101828" text-anchor="start" font-size="15">3.3 V</text>
+<text x="852" y="155" fill="#101828" text-anchor="start" font-size="15">GPIO27</text>
+<text x="852" y="255" fill="#101828" text-anchor="start" font-size="15">ESP32 GND</text>
+<text x="905" y="212" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">ESP32 board</text>
+<polyline points="522,40 522,294" fill="none" stroke="#b54708" stroke-width="2.5" stroke-dasharray="9 6"/>
+<text x="522" y="30" fill="#b54708" text-anchor="middle" font-size="15" font-weight="bold">isolation, nothing may cross</text>
+<polyline points="30,372 970,372" fill="none" stroke="#d0d5dd" stroke-width="1"/>
+<text x="30" y="404" fill="#101828" text-anchor="start" font-size="17" font-weight="bold">Cable, seen from above (the dot marks pin 1)</text>
+<rect x="200" y="440" width="620" height="130" rx="4" fill="#ffffff" stroke="#98a2b3" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="510" y="592" fill="#101828" text-anchor="middle" font-size="13">outer heatshrink over everything, each joint has its own piece below it</text>
+<rect x="430" y="455" width="140" height="100" rx="4" fill="#f9fafb" stroke="#344054" stroke-width="2"/>
+<circle cx="448" cy="473" r="5" fill="#344054"/>
+<text x="500" y="511" fill="#101828" text-anchor="middle" font-size="15" font-weight="bold">PC817</text>
+<polyline points="60,480 270,480" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<rect x="270" y="469" width="70" height="22" rx="4" fill="#ffffff" stroke="#b42318" stroke-width="2"/>
+<text x="305" y="460" fill="#101828" text-anchor="middle" font-size="13">1 kΩ</text>
+<polyline points="340,480 430,480" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<polyline points="60,530 430,530" fill="none" stroke="#b42318" stroke-width="2.2"/>
+<text x="422" y="473" fill="#101828" text-anchor="end" font-size="13">1</text>
+<text x="422" y="548" fill="#101828" text-anchor="end" font-size="13">2</text>
+<text x="578" y="473" fill="#101828" text-anchor="start" font-size="13" font-weight="bold">4</text>
+<text x="578" y="548" fill="#101828" text-anchor="start" font-size="13" font-weight="bold">3</text>
+<text x="50" y="485" fill="#101828" text-anchor="end" font-size="15" font-weight="bold">P1</text>
+<text x="50" y="535" fill="#101828" text-anchor="end" font-size="15" font-weight="bold">P3</text>
+<polyline points="570,480 860,480" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<circle cx="610" cy="480" r="4.5" fill="#175cd3"/>
+<polyline points="610,480 610,458 660,458" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<rect x="660" y="447" width="70" height="22" rx="4" fill="#ffffff" stroke="#175cd3" stroke-width="2"/>
+<text x="742" y="455" fill="#101828" text-anchor="start" font-size="13">10 kΩ</text>
+<polyline points="730,458 860,458" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<polyline points="570,530 860,530" fill="none" stroke="#175cd3" stroke-width="2.2"/>
+<text x="868" y="458" fill="#101828" text-anchor="start" font-size="15">3.3 V</text>
+<text x="868" y="485" fill="#101828" text-anchor="start" font-size="15">GPIO27</text>
+<text x="868" y="535" fill="#101828" text-anchor="start" font-size="15">ESP32 GND</text>
+<text x="30" y="625" fill="#b42318" text-anchor="start" font-size="13">Red: motor control board side, connected to mains.</text>
+<text x="380" y="625" fill="#175cd3" text-anchor="start" font-size="13">Blue: ESP32 side.</text>
+</svg>
