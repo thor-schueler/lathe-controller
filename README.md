@@ -1,5 +1,9 @@
 <h1 align="center">Lathe Controller</h1>
 
+<p align="center">
+  <img src="assets/docs/banner.jpg" alt="The control panel with the display, the lathe with the control box, and the control box from the front">
+</p>
+
 <p>
   Firmware for an ESP32 based controller for a HF 7x10 mini lathe. It extends the original motor controller with a spindle speed readout, new controls and a colour display, and it makes sure that the direction of the spindle is never switched while the motor control board has power.
 </p>
@@ -26,9 +30,6 @@
 </p>
 
 ---
-
-> [!NOTE]
-> **Status:** the version is 0.99.0. The changes since the release [v0.99.0](https://github.com/thor-schueler/lathe-controller/releases/tag/v0.99.0) are being tested on the lathe. Run the [checklist](test/README.md#what-they-cannot-show) with the motor disconnected before you use a build of `master`.
 
 ## Safety
 
@@ -282,9 +283,9 @@ GitHub runs the tests on Linux and Windows and compiles the firmware for every p
 
 ### Versions and releases
 
-A version looks like `0.99.0.12+a1b2c3d`. It is the first line of the serial log.
+A version looks like `1.0.0.12+a1b2c3d`. It is the first line of the serial log.
 
-* `0.99.0` is the major, minor and patch version from `version.h`. Only a release changes it.
+* `1.0.0` is the major, minor and patch version from `version.h`. Only a release changes it.
 * `12` is the build number: the number of git commits since that version was set. The commit that sets the version is build 0. Two branches can share a number, so check the commit as well.
 * `a1b2c3d` is the git commit. A `*` after it means that the build had uncommitted changes.
 
@@ -338,7 +339,7 @@ The status is logged once per change, half a second after everything has settled
 | [`src/logging`](src/logging) | Serial logger |
 | [`test`](test) | Tests and the simulated lathe |
 | [`assets`](assets) | The source images of the display |
-| [`assets/docs`](assets/docs) | Screenshots used in this README |
+| [`assets/docs`](assets/docs) | Banner and screenshots used in this README |
 | [`docs/electrical`](docs/electrical/README.md) | Schematics and description of the wiring |
 | [`version.h`](version.h), [`build_number.py`](build_number.py), [`release.py`](release.py) | Version number, see [Versions and releases](#versions-and-releases) |
 | [`partitions.csv`](partitions.csv) | Partition table |
