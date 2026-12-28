@@ -6,7 +6,7 @@
 
 #define FW_VERSION_MAJOR 1
 #define FW_VERSION_MINOR 0
-#define FW_VERSION_PATCH 0
+#define FW_VERSION_PATCH 1
     // release.py raises these three.
 extern const uint32_t FW_BUILD_NUMBER;
     // git commits since the version above last changed, see build_number.py.
