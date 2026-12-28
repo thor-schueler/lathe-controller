@@ -6,11 +6,24 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#include <driver/gptimer.h>
 
 struct SimulatedTask;
 
 /**
- * @brief Simulates the parts of the ESP32 the firmware uses: time, pins, tasks and hardware timers.
+ * @brief The hardware timer, it calls a handler at a fixed interval
+ */
+struct SimulatedTimer
+{
+  enum class State { Free, Created, Enabled, Running };
+  State state = State::Free;
+  uint64_t alarm_us = 0;
+  gptimer_alarm_cb_t handler = nullptr;
+  void* args = nullptr;
+};
+
+/**
+ * @brief Simulates the parts of the ESP32 the firmware uses: time, pins, tasks and a hardware timer.
  * @details Time only passes when a test calls run_ms() or run_us(), or when setup() calls delay(). The tasks of
  * the firmware take turns: a task runs until it calls vTaskDelay() or sends something to the display. Only sending
  * takes time, as long as on the real SPI bus, other code takes none. So every run gives the same result, and an hour of
@@ -20,19 +33,10 @@ struct SimulatedTask;
 class Simulator
 {
 public:
-  struct Timer
-  {
-    bool running = false;
-    uint64_t started_us = 0;
-    uint64_t alarm_us = 0;
-    bool (*handler)(void*) = nullptr;
-    void* args = nullptr;
-  };
-
   static const int PIN_COUNT = 40;
 
   /**
-   * @brief Goes back to the state after a reset. All tasks must have been deleted.
+   * @brief Goes back to the state after a reset. All tasks and the timer must have been deleted.
    */
   void reset();
 
@@ -56,9 +60,11 @@ public:
   SimulatedTask* create_task(void (*function)(void*), void* args, unsigned int priority);
   void delete_task(SimulatedTask* task);
   void delay(uint32_t ms);
-  Timer timers[2];
+  SimulatedTimer timer;
+  bool fail_timer = false;                            // creating the timer fails
   bool keep_sampling = false;                         // see run_us()
 
+  std::function<void()> on_falling[PIN_COUNT];        // pin interrupts of the firmware
   std::function<void()> on_ms;                        // called every ms, before the tasks
   std::function<void()> on_step;                      // called whenever time has passed
   std::function<void(int pin, bool level)> on_pin;    // called when a pin changes, before the change

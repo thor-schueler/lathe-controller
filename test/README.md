@@ -21,12 +21,14 @@ firmware_tests --test-case="*overload*"
 firmware_tests --list-test-cases
 ```
 
+The RPM tests also run with the interrupt mode of the firmware, `USE_POLLING_FOR_RPM false`. That is a second program, `firmware_tests_rpm_interrupt`.
+
 GitHub runs the tests on Linux and Windows and compiles the firmware for every pull request, see `.github/workflows/ci.yml`.
 
 ## How it works
 
 - `fakes/` replaces the Arduino and ESP32 headers. The firmware sources are compiled against these without any changes.
-- `support/simulator.*` simulates time, pins, tasks and timers. Time is simulated, so minutes pass in a fraction of a second and every run gives the same result.
+- `support/simulator.*` simulates time, pins, pin interrupts, tasks and a timer. Time is simulated, so minutes pass in a fraction of a second and every run gives the same result.
 - `support/lathe.*` is the lathe: the switches, the motor control board, the spindle, and what the relays and the display show. **Its motor control board is a model based on how the board is understood to work.** Adjust it if the real one turns out to be different.
 - `tests/` has the tests, one file per topic.
 

@@ -39,7 +39,7 @@ void Simulator::reset()
   on_ms = nullptr;
   on_step = nullptr;
   on_pin = nullptr;
-  for(Timer& timer : timers) timer = Timer();
+  for(auto& handler : on_falling) handler = nullptr;
   for(int i = 0; i < PIN_COUNT; i++) set_pin(i, LOW);
 }
 
@@ -53,6 +53,7 @@ void Simulator::set_pin(int pin, bool level)
   uint32_t& input = pin < 32 ? GPIO.in : GPIO.in1.data;
   const uint32_t mask = 1u << (pin % 32);
   input = level ? input | mask : input & ~mask;
+  if(!level && on_falling[pin]) on_falling[pin]();
 }
 
 void Simulator::run_us(uint64_t us)
@@ -64,8 +65,7 @@ void Simulator::run_us(uint64_t us)
 
     // The timer interrupt samples the spindle pulse 40,000 times per second. Skip it while the spindle does not turn,
     // this makes the tests a lot faster.
-    const Timer& timer = timers[TIMER_RPM];
-    const bool needs_timer = timer.running && timer.handler != nullptr && timer.alarm_us > 0
+    const bool needs_timer = timer.state == SimulatedTimer::State::Running && timer.handler != nullptr && timer.alarm_us > 0
       && (keep_sampling || _quiet_alarms < 100);
     if(needs_timer)
     {
@@ -83,9 +83,9 @@ void Simulator::run_us(uint64_t us)
 
 void Simulator::run_timer()
 {
-  const Timer& timer = timers[TIMER_RPM];
   _quiet_alarms++;
-  timer.handler(timer.args);
+  const gptimer_alarm_event_data_t event = { timer.alarm_us, timer.alarm_us };
+  timer.handler(&timer, &event, timer.args);
 }
 
 void Simulator::run_tasks()

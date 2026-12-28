@@ -63,3 +63,9 @@ jobs:
           --build-property "compiler.cpp.extra_flags=-DARDUINO_LOOP_STACK_SIZE=16384 -MMD -c"
           --build-property upload.maximum_size=2097152
           lathe-controller
+      - name: Compile with the interrupt mode for the RPM     # not what is flashed, but it should keep working
+        run: >
+          arduino-cli compile --fqbn "$BOARD"
+          --build-property "compiler.cpp.extra_flags=-DARDUINO_LOOP_STACK_SIZE=16384 -DUSE_POLLING_FOR_RPM=false -MMD -c"
+          --build-property upload.maximum_size=2097152
+          lathe-controller

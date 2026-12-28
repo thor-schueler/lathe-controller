@@ -27,11 +27,11 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <esp_task_wdt.h>
+#include <esp_timer.h>
 #include "controller.h"
 #include "../logging/SerialLogger.h"
 #include <portmacro.h>
 extern "C" {
-  #include <driver/timer.h>
   #include <soc/gpio_struct.h>
 }
 
@@ -64,36 +64,11 @@ Controller::Controller()
     pinMode(I_SPINDLE_PULSE, INPUT_PULLUP);
 
 
-    Logger.Info("....Initializing counter timer");    
-    timer_config_t cnt_config = 
-    {
-        .alarm_en = TIMER_ALARM_DIS,
-        .counter_en = TIMER_PAUSE,
-        .counter_dir = TIMER_COUNT_UP,
-        .auto_reload = TIMER_AUTORELOAD_DIS,
-        .divider = TIMER_DIVIDER,
-    };
-    timer_init(TIMER_GROUP, TIMER_COUNTER, &cnt_config);
-    timer_set_counter_value(TIMER_GROUP, TIMER_COUNTER, 0);
-    timer_start(TIMER_GROUP, TIMER_COUNTER);
-
+    Logger.Info(F("....Initializing RPM sensing"));
     if(USE_POLLING_FOR_RPM)
     {
         Logger.Info(F("     Not using interrupt for RPM sensing. Instead create RPM sample timer"));
-        timer_config_t rpm_config = 
-        {
-            .alarm_en = TIMER_ALARM_EN,
-            .counter_en = TIMER_PAUSE,
-            .counter_dir = TIMER_COUNT_UP,
-            .auto_reload = TIMER_AUTORELOAD_EN,
-            .divider = TIMER_DIVIDER,
-        };
-        timer_init(TIMER_GROUP, TIMER_RPM, &rpm_config);
-        timer_set_counter_value(TIMER_GROUP, TIMER_RPM, 0);
-        timer_set_alarm_value(TIMER_GROUP, TIMER_RPM, HALL_POLLING_INTERVAL_US);
-        timer_enable_intr(TIMER_GROUP, TIMER_RPM);
-        timer_isr_callback_add(TIMER_GROUP, TIMER_RPM, Controller::read_hall_sensor, this, ESP_INTR_FLAG_IRAM);
-        timer_start(TIMER_GROUP, TIMER_RPM);
+        if(!start_hall_timer()) Logger.Error(F("The RPM sample timer could not be started. The RPM will stay at 0."));
     }
     else
     {
@@ -164,17 +139,10 @@ Controller::~Controller()
     this->_input_runner = NULL;
     this->_rpm_runner = NULL;
 
-    Logger.Info(F("     Remove Counter timer"));
-    timer_pause(TIMER_GROUP, TIMER_COUNTER);
-    timer_set_counter_value(TIMER_GROUP, TIMER_COUNTER, 0);
-
     if(USE_POLLING_FOR_RPM)
     {
         Logger.Info(F("     Remove RPM timer"));
-        timer_pause(TIMER_GROUP, TIMER_RPM);
-        timer_disable_intr(TIMER_GROUP, TIMER_RPM);
-        timer_set_counter_value(TIMER_GROUP, TIMER_RPM, 0);
-        timer_set_alarm_value(TIMER_GROUP, TIMER_RPM, 0);
+        stop_hall_timer();
     }
     else
     {
@@ -196,6 +164,46 @@ void Controller::init_outputs()
         pinMode(pin, OUTPUT);
         digitalWrite(pin, LOW);
     }
+}
+
+/**
+ * @brief Starts the timer that samples the Hall sensor
+ * @returns True if the timer is running, false if there was an error. 
+ */
+bool Controller::start_hall_timer()
+{
+    gptimer_config_t config = {};
+    config.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+    config.direction = GPTIMER_COUNT_UP;
+    config.resolution_hz = HALL_TIMER_RESOLUTION_HZ;
+
+    gptimer_alarm_config_t alarm = {};
+    alarm.alarm_count = HALL_POLLING_INTERVAL_US;
+    alarm.reload_count = 0;
+    alarm.flags.auto_reload_on_alarm = true;
+
+    gptimer_event_callbacks_t callbacks = {};
+    callbacks.on_alarm = read_hall_sensor;
+
+    // the interrupt runs on the core that registers the callback. That is the one running setup(), and not the one 
+    // with the tasks.
+    return gptimer_new_timer(&config, &_hall_timer) == ESP_OK
+        && gptimer_register_event_callbacks(_hall_timer, &callbacks, this) == ESP_OK
+        && gptimer_set_alarm_action(_hall_timer, &alarm) == ESP_OK
+        && gptimer_enable(_hall_timer) == ESP_OK
+        && gptimer_start(_hall_timer) == ESP_OK;
+}
+
+/**
+ * @brief Stops the timer that samples the Hall sensor, and releases it
+ */
+void Controller::stop_hall_timer()
+{
+    if(_hall_timer == NULL) return;
+    gptimer_stop(_hall_timer);
+    gptimer_disable(_hall_timer);
+    gptimer_del_timer(_hall_timer);
+    _hall_timer = NULL;
 }
 
 /**
@@ -546,7 +554,6 @@ void Controller::rpm_runner(void* args)
  */
 void Controller::calculate_rpm() 
 {
-    uint64_t now = 0;
     uint64_t times[MAX_RPM_PULSES];
 
     // Take a consistent copy of the pulse history, as it is updated by an interrupt on the other core
@@ -554,9 +561,8 @@ void Controller::calculate_rpm()
     const int count = this->_pulse_count;
     for (int i = 0; i < count; i++) times[i] = this->_pulse_times[i];
     portEXIT_CRITICAL(&_hall_mux);
-    timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &now);
-        // read the time after the copy, so it is never older than the newest pulse. This also needs to be outside
-        // of the critical section, as the timer driver holds its own lock when it calls read_hall_sensor. 
+    const uint64_t now = esp_timer_get_time();
+        // read the time after the copy, so it is never older than the newest pulse.
 
     if (count < 2)
     { 
@@ -621,11 +627,14 @@ void Controller::calculate_rpm()
 }
 
 /**
- * @brief Interrupt handler to read the State of the Hall sensor to measure Motor RPM
- *
- * @param arg pointer to class instance context (this)
+ * @brief Timer interrupt handler, samples the Hall sensor to measure the spindle RPM. Called every 
+ * HALL_POLLING_INTERVAL_US.
+ * @param timer - the timer that has caused the interrupt
+ * @param event - details about the timer event
+ * @param arg - pointer to class instance context (this)
+ * @returns True if a task with a higher priority was woken up, which is never the case here.
  */
-bool IRAM_ATTR Controller::read_hall_sensor(void *arg) 
+bool IRAM_ATTR Controller::read_hall_sensor(gptimer_handle_t timer, const gptimer_alarm_event_data_t *event, void *arg) 
 {
     static byte reg = 0x0;
     static bool last_stable_state = 1;
@@ -637,8 +646,6 @@ bool IRAM_ATTR Controller::read_hall_sensor(void *arg)
     Controller* _this = reinterpret_cast<Controller *>(arg);
     portENTER_CRITICAL_ISR(&_hall_mux);
 
-    timer_group_clr_intr_status_in_isr(TIMER_GROUP, TIMER_RPM);
-                                                // clear the timer interrupt to allow for subsequent processing
     bool val = 0;
     if(I_SPINDLE_PULSE <32) val = (GPIO.in >> I_SPINDLE_PULSE) & 0x1;
     else if (I_SPINDLE_PULSE < 40) val = (GPIO.in1.data >> (I_SPINDLE_PULSE - 32)) & 0x1;
@@ -651,10 +658,8 @@ bool IRAM_ATTR Controller::read_hall_sensor(void *arg)
     // Detect falling edge: HIGH → LOW
     if (last_stable_state == 1 && stable_state == 0) 
     {
-        uint64_t currentTime = 0;
-        timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &currentTime); 
-            // Read hardware timer, this is a 64bit value, so it rolls over every
-            // 584,942 years
+        const uint64_t currentTime = esp_timer_get_time();
+            // Time since startup in us. This is a 64bit value, so it does not roll over.
 
         if (_this->_pulse_count < MAX_RPM_PULSES) _this->_pulse_times[_this->_pulse_count++] = currentTime;
         else 
@@ -663,7 +668,6 @@ bool IRAM_ATTR Controller::read_hall_sensor(void *arg)
             memmove((void*)&(_this->_pulse_times[0]), (void*)&(_this->_pulse_times[1]), sizeof(uint64_t) * (MAX_RPM_PULSES - 1));
             _this->_pulse_times[MAX_RPM_PULSES - 1] = currentTime;
         }
-        _this->_counter++;
     }
     last_stable_state = stable_state;
     portEXIT_CRITICAL_ISR(&_hall_mux);
@@ -675,12 +679,10 @@ bool IRAM_ATTR Controller::read_hall_sensor(void *arg)
  */
 void IRAM_ATTR Controller::handle_spindle_pulse()
 {    
-    static unsigned long hall_debounce_tick = 0;
-    uint64_t now = 0;
+    static uint64_t hall_debounce_tick = 0;
     portENTER_CRITICAL_ISR(&_hall_mux);
-    timer_get_counter_value(TIMER_GROUP, TIMER_COUNTER, &now); 
-        // Read hardware timer, this is a 64bit value, so it rolls over every
-        // 584,942 years
+    const uint64_t now = esp_timer_get_time();
+        // Time since startup in us. This is a 64bit value, so it does not roll over. All copies of it need 64 bits too.
     if(now - hall_debounce_tick > HALL_DEBOUNCE_DELAY_US)
     {
         hall_debounce_tick = now;
