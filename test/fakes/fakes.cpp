@@ -7,9 +7,9 @@
 #include <deque>
 #include <esp_timer.h>
 extern "C" {
-  #include <driver/timer.h>
   #include <soc/gpio_struct.h>
 }
+#include <driver/gptimer.h>
 #include <driver/uart.h>
 #include "support/simulator.h"
 
@@ -25,13 +25,16 @@ void pinMode(uint8_t, uint8_t) {}
 int digitalRead(uint8_t pin) { return sim.pin(pin); }
 void digitalWrite(uint8_t pin, uint8_t level) { sim.set_pin(pin, level); }
 
-// The firmware polls its inputs. Rather than silently never calling the handler, stop if that changes.
-void attachInterrupt(uint8_t, std::function<void(void)>, int)
+void attachInterrupt(uint8_t pin, std::function<void(void)> handler, int mode)
 {
-  fprintf(stderr, "The simulator does not support pin interrupts, add them to test/support/simulator.cpp\n");
-  abort();
+  if(mode != FALLING)
+  {
+    fprintf(stderr, "The simulator only supports interrupts on a falling edge, add others to test/support/simulator.cpp\n");
+    abort();
+  }
+  sim.on_falling[pin] = handler;
 }
-void detachInterrupt(uint8_t) {}
+void detachInterrupt(uint8_t pin) { sim.on_falling[pin] = nullptr; }
 #pragma endregion
 
 #pragma region time and tasks
@@ -82,28 +85,46 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
 }
 #pragma endregion
 
-#pragma region hardware timers
-extern "C" {
-  int timer_init(int, int timer, const timer_config_t* config)
-  {
-    sim.timers[timer] = Simulator::Timer();
-    sim.timers[timer].running = config->counter_en;
-    return 0;
-  }
-  int timer_start(int, int timer) { sim.timers[timer].running = true; return 0; }
-  int timer_pause(int, int timer) { sim.timers[timer].running = false; return 0; }
-  int timer_set_counter_value(int, int timer, uint64_t value) { sim.timers[timer].started_us = sim.now_us() - value; return 0; }
-  int timer_get_counter_value(int, int timer, uint64_t* value) { *value = sim.now_us() - sim.timers[timer].started_us; return 0; }
-  int timer_set_alarm_value(int, int timer, uint64_t value) { sim.timers[timer].alarm_us = value; return 0; }
-  int timer_enable_intr(int, int) { return 0; }
-  int timer_disable_intr(int, int) { return 0; }
-  int timer_isr_callback_add(int, int timer, timer_isr_t handler, void* args, int)
-  {
-    sim.timers[timer].handler = handler;
-    sim.timers[timer].args = args;
-    return 0;
-  }
-  void timer_group_clr_intr_status_in_isr(int, int) {}
+#pragma region hardware timer
+// Follows the order of calls the real driver insists on: a timer is created, then enabled, then started. There is only
+// one, so this also fails if a controller did not release its timer.
+esp_err_t gptimer_new_timer(const gptimer_config_t* config, gptimer_handle_t* timer)
+{
+  if(config->direction != GPTIMER_COUNT_UP || config->resolution_hz != 1000000) return ESP_ERR_INVALID_ARG;
+  if(sim.fail_timer || sim.timer.state != SimulatedTimer::State::Free) return ESP_ERR_NOT_FOUND;
+  sim.timer = SimulatedTimer();
+  sim.timer.state = SimulatedTimer::State::Created;
+  *timer = &sim.timer;
+  return ESP_OK;
+}
+
+static esp_err_t change_state(gptimer_handle_t timer, SimulatedTimer::State from, SimulatedTimer::State to)
+{
+  if(timer == nullptr) return ESP_ERR_INVALID_ARG;
+  if(timer->state != from) return ESP_ERR_INVALID_STATE;
+  timer->state = to;
+  return ESP_OK;
+}
+
+esp_err_t gptimer_enable(gptimer_handle_t timer) { return change_state(timer, SimulatedTimer::State::Created, SimulatedTimer::State::Enabled); }
+esp_err_t gptimer_start(gptimer_handle_t timer) { return change_state(timer, SimulatedTimer::State::Enabled, SimulatedTimer::State::Running); }
+esp_err_t gptimer_stop(gptimer_handle_t timer) { return change_state(timer, SimulatedTimer::State::Running, SimulatedTimer::State::Enabled); }
+esp_err_t gptimer_disable(gptimer_handle_t timer) { return change_state(timer, SimulatedTimer::State::Enabled, SimulatedTimer::State::Created); }
+esp_err_t gptimer_del_timer(gptimer_handle_t timer) { return change_state(timer, SimulatedTimer::State::Created, SimulatedTimer::State::Free); }
+
+esp_err_t gptimer_register_event_callbacks(gptimer_handle_t timer, const gptimer_event_callbacks_t* callbacks, void* args)
+{
+  if(timer->state != SimulatedTimer::State::Created) return ESP_ERR_INVALID_STATE;
+  timer->handler = callbacks->on_alarm;
+  timer->args = args;
+  return ESP_OK;
+}
+
+esp_err_t gptimer_set_alarm_action(gptimer_handle_t timer, const gptimer_alarm_config_t* config)
+{
+  if(!config->flags.auto_reload_on_alarm || config->reload_count >= config->alarm_count) return ESP_ERR_INVALID_ARG;
+  timer->alarm_us = config->alarm_count - config->reload_count;
+  return ESP_OK;
 }
 #pragma endregion
 

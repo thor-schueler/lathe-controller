@@ -6,9 +6,7 @@
 
 #include <Arduino.h>
 #include "../controller_display/controller_display.h"
-extern "C" {
-  #include <driver/timer.h>
-}
+#include <driver/gptimer.h>
 
 // Input handling. All inputs are sampled every INPUT_POLL_MS. A new level is only accepted once it was
 // read for the given number of consecutive samples, so noise spikes are ignored but short, deliberate 
@@ -44,22 +42,19 @@ extern "C" {
 #define O_ENGINE_DISCHARGE 21
 
 
-#define TIMER_GROUP    TIMER_GROUP_0
-#define TIMER_RPM      TIMER_0
-#define TIMER_COUNTER  TIMER_1
-#define TIMER_DIVIDER  80  
-    // 80 MHz / 80 = 1 MHz → 1 tick = 1 µs
-
 #define HALL_DEBOUNCE_DELAY_US 10
+#define HALL_TIMER_RESOLUTION_HZ 1000000    // 1 tick = 1us
 #define HALL_POLLING_INTERVAL_US 25
+#ifndef USE_POLLING_FOR_RPM
 #define USE_POLLING_FOR_RPM true
+#endif
     // this define controls whether we use polling on a timer or interrupts for RPM measurement. 
     // while interrupt drive is preferable, there seem to be a lot of phantom interrupts on low RPMs
     // probably because the slow takeup edge on the hall. We might be able to reduce the capacitor 
     // from the Hall input to ground to steepen the edge, but it is more likely a function of the slow
     // increase of the magnetic field on low RPMs (on higher RPMs, the edge is sharp).
     // see also https://github.com/espressif/arduino-esp32/issues/4172 and 
-    // https://github.com/espressif/esp-idf/issues/7602 for addtional discussion. 
+    // https://github.com/espressif/esp-idf/issues/7602 for additional discussion. 
 
 
 #define MAX_RPM_PULSES 12       // History depth for RPM measurement, should be between 8 and 12
@@ -183,16 +178,19 @@ class Controller
         static void rpm_runner(void* args); 
 
         /**
-         * @brief Interrupt handler to read the State of the Hall sensor to measure Motor RPM
-         *
-         * @param arg pointer to class instance context (this)
+         * @brief Timer interrupt handler, samples the Hall sensor to measure the spindle RPM. Called every 
+         * HALL_POLLING_INTERVAL_US.
+         * @param timer - the timer that has caused the interrupt
+         * @param event - details about the timer event
+         * @param arg - pointer to class instance context (this)
+         * @returns True if a task with a higher priority was woken up, which is never the case here.
          */
-        static bool IRAM_ATTR read_hall_sensor(void *arg);
+        static bool read_hall_sensor(gptimer_handle_t timer, const gptimer_alarm_event_data_t *event, void *arg);
 
         /**
          * @brief Event handler monitoring the Spindle Pulse
          */
-        void IRAM_ATTR handle_spindle_pulse(); 
+        void handle_spindle_pulse(); 
 
         /**
          * @brief Calculates the rpm based on the collected pulses
@@ -200,6 +198,17 @@ class Controller
         void calculate_rpm();
 
     private: 
+
+        /**
+         * @brief Starts the timer that samples the Hall sensor
+         * @returns True if the timer is running, false if there was an error. 
+         */
+        bool start_hall_timer();
+
+        /**
+         * @brief Stops the timer that samples the Hall sensor, and releases it
+         */
+        void stop_hall_timer();
 
         /**
          * @brief Samples all inputs, updates the corresponding states and drives the relays. Called every INPUT_POLL_MS.
@@ -235,10 +244,10 @@ class Controller
         volatile bool _lube = false;
         volatile bool _has_deferred_action = false;
 
+        gptimer_handle_t _hall_timer = NULL;
         volatile uint64_t _pulse_times[MAX_RPM_PULSES];
         volatile unsigned int _pulse_count = 0;
         volatile unsigned int _rpm = 0;
-        volatile unsigned int _counter = 0;
 
         volatile State _direction_a;
         volatile State _direction_b;

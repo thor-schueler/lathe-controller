@@ -121,7 +121,73 @@ TEST_SUITE("rpm")
     }
   }
 
-  TEST_CASE("short spikes on the sensor are not counted")
+  TEST_CASE("the speed is still right after the controller was on for a long time")
+  {
+    // 32 bit counters of microseconds overflow after 71 minutes, those of milliseconds after 49 days
+    for(uint64_t minutes : { 70, 71, 7 * 24 * 60, 60 * 24 * 60 })
+    {
+      CAPTURE(minutes);
+      Lathe lathe;
+      sim.set_time_us(minutes * 60 * 1000000);
+      lathe.spindle_rpm = 600;
+      lathe.run_ms(3000);
+      for(int i = 0; i < 1200; i++)
+      {
+        REQUIRE(std::abs(lathe.shown_rpm() - 600) <= TOLERANCE);
+        lathe.run_ms(100);
+      }
+    }
+  }
+
+  TEST_CASE("the controls work without the timer" * doctest::skip(!USE_POLLING_FOR_RPM))
+  {
+    sim.fail_timer = true;
+    {
+      Lathe lathe;
+      sim.fail_timer = false;
+      CHECK(lathe.has_logged("The RPM sample timer could not be started"));
+      lathe.start();
+      lathe.spindle_rpm = 600;
+      lathe.run_ms(3000);
+      CHECK(lathe.shown_rpm() == 0);
+      lathe.press_button(100);
+      lathe.run_ms(1000);
+      CHECK_FALSE(lathe.board.is_hot);
+    }
+    Lathe lathe;
+    lathe.spindle_rpm = 600;
+    lathe.run_ms(3000);
+    CHECK(std::abs(lathe.shown_rpm() - 600) <= TOLERANCE);
+  }
+
+  TEST_CASE("a pulse that bounces is counted once, also after a long time")
+  {
+    for(uint64_t minutes : { 0, 70, 71, 72, 7 * 24 * 60 })
+    {
+      CAPTURE(minutes);
+      Lathe lathe;
+      if(minutes > 0) sim.set_time_us(minutes * 60 * 1000000);
+      sim.keep_sampling = true;
+      for(int i = 0; i < 1200; i++)                   // 600 RPM for 2 minutes
+      {
+        for(int us : { 3, 2 })
+        {
+          sim.set_pin(I_SPINDLE_PULSE, LOW);
+          sim.run_us(us);
+          sim.set_pin(I_SPINDLE_PULSE, HIGH);
+          sim.run_us(us);
+        }
+        sim.set_pin(I_SPINDLE_PULSE, LOW);
+        sim.run_us(4990);
+        sim.set_pin(I_SPINDLE_PULSE, HIGH);
+        sim.run_us(95000);
+        if(i > 20) REQUIRE(std::abs(lathe.shown_rpm() - 600) <= TOLERANCE);
+      }
+    }
+  }
+
+  // The interrupt mode only ignores pulses that follow each other within HALL_DEBOUNCE_DELAY_US
+  TEST_CASE("short spikes on the sensor are not counted" * doctest::skip(!USE_POLLING_FOR_RPM))
   {
     Lathe lathe;
     for(int i = 0; i < 1000; i++)

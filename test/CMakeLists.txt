@@ -24,7 +24,7 @@ file(CONFIGURE OUTPUT generated/version_build.h CONTENT "#pragma once
 #define FW_GIT_BUILD_COMMIT \"abc1234\"
 ")
 
-add_executable(firmware_tests
+set(TEST_SOURCES
   ${FIRMWARE_DIR}/main.cpp
   ${FIRMWARE_DIR}/version.cpp
   ${FIRMWARE_SOURCES}
@@ -39,16 +39,24 @@ add_executable(firmware_tests
   tests/test_rpm.cpp
   tests/test_display.cpp
   tests/test_logger.cpp)
-target_include_directories(firmware_tests PRIVATE fakes ${CMAKE_BINARY_DIR}/doctest ${CMAKE_BINARY_DIR}/generated ${CMAKE_CURRENT_SOURCE_DIR} ${FIRMWARE_DIR})
-
 find_package(Threads REQUIRED)
-target_link_libraries(firmware_tests PRIVATE Threads::Threads)
 
-if(MSVC)
-  target_compile_options(firmware_tests PRIVATE /utf-8)
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  target_compile_options(firmware_tests PRIVATE -Wno-volatile)
-endif()
+function(add_firmware_tests name)
+  add_executable(${name} ${TEST_SOURCES})
+  target_include_directories(${name} PRIVATE fakes ${CMAKE_BINARY_DIR}/doctest ${CMAKE_BINARY_DIR}/generated ${CMAKE_CURRENT_SOURCE_DIR} ${FIRMWARE_DIR})
+  target_link_libraries(${name} PRIVATE Threads::Threads)
+  if(MSVC)
+    target_compile_options(${name} PRIVATE /utf-8)
+  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(${name} PRIVATE -Wno-volatile)
+  endif()
+endfunction()
+
+add_firmware_tests(firmware_tests)
+
+# The firmware can also use an interrupt to measure the RPM. That is not what is flashed, but keep it working.
+add_firmware_tests(firmware_tests_rpm_interrupt)
+target_compile_definitions(firmware_tests_rpm_interrupt PRIVATE USE_POLLING_FOR_RPM=false)
 
 # One entry per suite, so they can run at the same time
 enable_testing()
@@ -58,6 +66,10 @@ foreach(suite "start and stop" "direction relays" "emergency stop" "rpm" "displa
     TIMEOUT 300
     FAIL_REGULAR_EXPRESSION "test cases: +0 ")   # the suite was renamed
 endforeach()
+add_test(NAME "rpm with interrupt" COMMAND firmware_tests_rpm_interrupt --test-suite=rpm)
+set_tests_properties("rpm with interrupt" PROPERTIES
+  TIMEOUT 300
+  FAIL_REGULAR_EXPRESSION "test cases: +0 ")
 
 # The two scripts for the version numbers
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
