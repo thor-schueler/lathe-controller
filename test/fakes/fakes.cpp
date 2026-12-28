@@ -4,7 +4,6 @@
 // Connects the Arduino and ESP32 functions used by the firmware to the simulator.
 #include <Arduino.h>
 #include <chrono>
-#include <deque>
 #include <esp_timer.h>
 extern "C" {
   #include <soc/gpio_struct.h>
@@ -54,12 +53,6 @@ BaseType_t xTaskCreatePinnedToCore(void (*function)(void*), const char*, uint32_
 #pragma endregion
 
 #pragma region semaphores
-SemaphoreHandle_t xSemaphoreCreateBinary()
-{
-  static std::deque<StaticSemaphore_t> semaphores;
-  return &semaphores.emplace_back();
-}
-
 SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t* buffer)
 {
   buffer->available = true;

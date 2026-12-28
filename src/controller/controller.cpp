@@ -22,7 +22,6 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <Arduino.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdarg.h>
 #include <FunctionalInterrupt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -37,7 +36,6 @@ extern "C" {
 
 
 portMUX_TYPE _hall_mux = portMUX_INITIALIZER_UNLOCKED;
-static Controller *_instance = nullptr;
 
 /**
  * @brief Creates a new instance of Controller
@@ -49,7 +47,6 @@ Controller::Controller()
     Logger.Info(F("....Initialize Display"));
     _display = new Controller_Display();
     _display->init();
-    _instance = this;
 
     Logger.Info(F("....Inititialize GPIO pins"));
     pinMode(I_MAIN_POWER, INPUT_PULLUP);
@@ -109,9 +106,6 @@ Controller::Controller()
     Logger.Info_f(F("         Lube: %s"), _lube ? "Off" : "On");
     Logger.Info_f(F("         Energized: %s"), _is_energized ? "HOT" : "COLD");
     if(_engine_action == EngineAction::Stopping) Logger.Info(F("Engine was already energized at startup. De-energizing engine..."));
-
-    Logger.Info(F("....Generating Mutexes"));
-    _display_mutex = xSemaphoreCreateBinary();  xSemaphoreGive(_display_mutex);
 
     Logger.Info("....Create various tasks");
     Logger.DropWhenFull();
@@ -226,101 +220,96 @@ void Controller::display_runner(void* args)
         //         |      +------------ has deferred action
         //         +------------------- is first
 
-    int count = 0;
     for (;;) 
     { 
-        if (xSemaphoreTake(_this->_display_mutex, portMAX_DELAY) == pdTRUE) 
+        if(_this->_has_emergency)
         {
-            if(_this->_has_emergency)
+            if(!((state >> 0) & 0x1))
             {
-                if(!((state >> 0) & 0x1))
-                {
-                    // draw emergency shutdown screen, once is enough as nothing else is drawn until the release
-                    _this->_display->write_emergency();
-                    state |= (1 << 0);
-                }
+                // draw emergency shutdown screen, once is enough as nothing else is drawn until the release
+                _this->_display->write_emergency();
+                state |= (1 << 0);
             }
-            else
+        }
+        else
+        {
+            // Drawing takes time, and the inputs can change meanwhile. So take a copy of what is drawn, otherwise
+            // a change during the drawing would be taken as already drawn, and never appear on the display.
+            const bool main_power = _this->_main_power;
+            const bool is_energized = _this->_is_energized;
+            const bool for_f = _this->_for_f;
+            const bool for_b = _this->_for_b && !for_f;
+            const bool light = _this->_light;
+            const bool backlight = _this->_backlight;
+            const bool lube = _this->_lube;
+            const bool has_deferred_action = _this->_has_deferred_action;
+
+            if(((state >> 0) & 0x1) || ((state >> 15) & 0x1))
             {
-                // Drawing takes time, and the inputs can change meanwhile. So take a copy of what is drawn, otherwise
-                // a change during the drawing would be taken as already drawn, and never appear on the display.
-                const bool main_power = _this->_main_power;
-                const bool is_energized = _this->_is_energized;
-                const bool for_f = _this->_for_f;
-                const bool for_b = _this->_for_b && !for_f;
-                const bool light = _this->_light;
-                const bool backlight = _this->_backlight;
-                const bool lube = _this->_lube;
-                const bool has_deferred_action = _this->_has_deferred_action;
-
-                if(((state >> 0) & 0x1) || ((state >> 15) & 0x1))
-                {
-                    //restore display background after emergency and reset state
-                    _this->_display->update_background();
-                    state = 0b1000000000000000;
-                }
-
-                if(_this->_rpm != rpm || ((state >> 15) & 0x1))
-                {
-                    // write RPMs to display
-                    rpm = _this->_rpm;
-                        // it is important to catpure the rpm here as the write RPM takes some time, 
-                        // during which the rpm might change again. This might lead to a situation where
-                        // the display is never updated as the rpm changes again before we write it, especially if
-                        // no new pulses come in (rpm == 0)
-                    _this->_display->write_rpm(rpm);
-                    _this->_display->update_scale(rpm);
-                }
-
-                if(((state >> 1) & 0x1) != main_power || ((state >> 2) & 0x1) != is_energized || ((state >> 15) & 0x1))
-                {
-                    // update engine energized state
-                    _this->_display->update_engine_state(is_energized);
-
-                    // update power state
-                    _this->_display->update_power_state(main_power);
-                
-                    state = (state & ~(1 << 1)) | (main_power << 1);
-                    state = (state & ~(1 << 2)) | (is_energized << 2);
-                }
-
-                if(((state >> 3) & 0x1) != for_f || ((state >> 4) & 0x1) != for_b || ((state >> 15) & 0x1))
-                {
-                    // update FOR state
-                    _this->_display->update_for_state(for_f, for_b);
-                    state = (state & ~(1 << 3)) | (for_f << 3);
-                    state = (state & ~(1 << 4)) | (for_b << 4);
-                }
-
-                if(((state >> 5) & 0x1) != light || ((state >> 15) & 0x1))
-                {
-                    // update light state
-                    _this->_display->update_light_state(light);
-                    state = (state & ~(1 << 5)) | (light << 5);
-                }
-          
-                if(((state >> 6) & 0x1) != backlight || ((state >> 15) & 0x1))
-                {
-                    // update backlight state
-                    _this->_display->update_back_light(backlight);
-                    state = (state & ~(1 << 6)) | (backlight << 6);
-                }
-
-                if(((state >> 7) & 0x1) != lube || ((state >> 15) & 0x1))
-                {
-                    // update lube state
-                    _this->_display->update_lube_state(lube);
-                    state = (state & ~(1 << 7)) | (lube << 7);
-                }
-
-                if(((state >> 8) & 0x1) != has_deferred_action)
-                {
-                    // update warning area
-                    _this->_display->update_warning(has_deferred_action);
-                    state = (state & ~(1 << 8)) | (has_deferred_action << 8);
-                }
+                //restore display background after emergency and reset state
+                _this->_display->update_background();
+                state = 0b1000000000000000;
             }
-            xSemaphoreGive(_this->_display_mutex);
+
+            if(_this->_rpm != rpm || ((state >> 15) & 0x1))
+            {
+                // write RPMs to display
+                rpm = _this->_rpm;
+                    // it is important to catpure the rpm here as the write RPM takes some time, 
+                    // during which the rpm might change again. This might lead to a situation where
+                    // the display is never updated as the rpm changes again before we write it, especially if
+                    // no new pulses come in (rpm == 0)
+                _this->_display->write_rpm(rpm);
+                _this->_display->update_scale(rpm);
+            }
+
+            if(((state >> 1) & 0x1) != main_power || ((state >> 2) & 0x1) != is_energized || ((state >> 15) & 0x1))
+            {
+                // update engine energized state
+                _this->_display->update_engine_state(is_energized);
+
+                // update power state
+                _this->_display->update_power_state(main_power);
+            
+                state = (state & ~(1 << 1)) | (main_power << 1);
+                state = (state & ~(1 << 2)) | (is_energized << 2);
+            }
+
+            if(((state >> 3) & 0x1) != for_f || ((state >> 4) & 0x1) != for_b || ((state >> 15) & 0x1))
+            {
+                // update FOR state
+                _this->_display->update_for_state(for_f, for_b);
+                state = (state & ~(1 << 3)) | (for_f << 3);
+                state = (state & ~(1 << 4)) | (for_b << 4);
+            }
+
+            if(((state >> 5) & 0x1) != light || ((state >> 15) & 0x1))
+            {
+                // update light state
+                _this->_display->update_light_state(light);
+                state = (state & ~(1 << 5)) | (light << 5);
+            }
+      
+            if(((state >> 6) & 0x1) != backlight || ((state >> 15) & 0x1))
+            {
+                // update backlight state
+                _this->_display->update_back_light(backlight);
+                state = (state & ~(1 << 6)) | (backlight << 6);
+            }
+
+            if(((state >> 7) & 0x1) != lube || ((state >> 15) & 0x1))
+            {
+                // update lube state
+                _this->_display->update_lube_state(lube);
+                state = (state & ~(1 << 7)) | (lube << 7);
+            }
+
+            if(((state >> 8) & 0x1) != has_deferred_action)
+            {
+                // update warning area
+                _this->_display->update_warning(has_deferred_action);
+                state = (state & ~(1 << 8)) | (has_deferred_action << 8);
+            }
         }
         state &= ~(1 << 15);
         vTaskDelay(DISPLAY_REFRESH);

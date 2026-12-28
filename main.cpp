@@ -6,7 +6,6 @@
  * the pin assignments and how to build it.
  */
 
-#define HIGH_WATER_MARK_LOOP_SKIP 120
 #define BAUD_RATE 115200
 
 #include "Arduino.h"
