@@ -10,13 +10,9 @@
 #include "lcd_spi_registers.h"
 #include "mcu_spi_magic.h"
 
-#define TFTLCD_DELAY16  0xFFFF
-#define TFTLCD_DELAY8   0x7F
-#define MAX_REG_NUM     24
 #define swap(a, b) { int16_t t = a; a = b; b = t; }
 
 
-static const uint8_t display_buffer[TFT_WIDTH * TFT_HEIGHT * 2] PROGMEM = {0};
 static const uint8_t PROGMEM initcmd[] = {
 	0xEF, 3, 0x03, 0x80, 0x02,
 	0xCF, 3, 0x00, 0xC1, 0x30,

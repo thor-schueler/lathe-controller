@@ -46,17 +46,6 @@ class DISPLAY_SPI
 		void draw_background(const unsigned char* image, size_t size);
 
 		/**
-		 * @brief Draws a bitmap on the display
-		 * @param x - X coordinate of the upper left corner
-		 * @param y - Y coordinate of the upper left corner
-		 * @param width - Width of the bitmap
-		 * @param height - Height of the bitmap
-		 * @param BMP - Pointer to the bitmap data
-		 * @param mode - Bitmap mode (normal or inverse)
-		 */
-		void draw_bitmap(uint8_t x,uint8_t y,uint8_t width, uint8_t height, uint8_t *BMP, uint8_t mode);
-
-		/**
 		 * @brief draw image on the display
 		 * @param image - array to image containing 565 color values per pixel
 		 * @param size - the number of elements in the image (should be wxhx3)
@@ -147,12 +136,6 @@ class DISPLAY_SPI
 		void init();
 
 		/**
-		 * @brief Inverts the display
-		 * @param invert - True to invert, false to revert inversion
-		 */
-		void invert_display(boolean i);
-
-		/**
 		* @brief Reset the display
 		*/
 		void reset();
@@ -174,13 +157,6 @@ class DISPLAY_SPI
 		void toggle_backlight(boolean state);
 
 	protected:
-		/**
-		 * @brief Read the value from LCD register
-		 * @param reg - the register to read
-		 * @param index - the number of words to read
-		 */
-		uint16_t read_reg(uint16_t reg, int8_t index);
-
 		/**
 		 * @brief Sets the LCD address window 
 		 * @param x1 - Upper left x

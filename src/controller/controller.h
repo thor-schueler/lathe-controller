@@ -220,20 +220,12 @@ class Controller
          */
         void log_status();
 
-        /**
-         * @brief Formats a string, essentially a wrapper for vnsprintf
-         * @param format - format string
-         * @param ... - variable argument list 
-         */
-        String format_string(const char* format, ...);
-    
         Controller_Display *_display = nullptr;
     
         TaskHandle_t _display_runner = NULL;
         TaskHandle_t _input_runner = NULL;
         TaskHandle_t _rpm_runner = NULL;
 
-        volatile bool _should_exit = false;
         volatile bool _main_power = false;
         volatile bool _has_emergency = false;
         volatile bool _for_f = false;
@@ -273,8 +265,6 @@ class Controller
         TickType_t _status_since = 0;       // when something last changed that is part of the status
         bool _is_status_due = false;        // true if the status is to be logged once nothing changes anymore
         bool _press_is_stop = false;        // true if the current button press is a request to stop
-    
-        SemaphoreHandle_t _display_mutex;       
 };
 
 #endif
